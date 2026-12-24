@@ -199,14 +199,18 @@ dispatch! {
     pub fn free_step(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2]) -> [f32; 3] = free_step_impl
 }
 
-/// What was pushing at the last sample: shapes and forces.
+/// What was pushing at the last sample: one shape for each hand, the hoop,
+/// the grain.
 pub struct Pushes<'a> {
     pub shape: [&'a [f32; N]; 4],
     pub force: [f32; 4],
 }
 
+/// `BOTH` hands or only the first; with a knock on the `HOOP` or without.
+/// What is not there is not even fetched: this pass spends its time waiting
+/// for memory, not for sums.
 #[inline(always)]
-fn pushed_step_impl<const FMA: bool>(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2], p: &Pushes) -> [f32; 3] {
+fn pushed_step_impl<const FMA: bool, const BOTH: bool, const HOOP: bool>(b: &mut Bank, loss: &[f32; N], phi: [&[f32; N]; 2], p: &Pushes) -> [f32; 3] {
     let mut u0 = [0.0f32; PAIR];
     let mut u1 = [0.0f32; PAIR];
     let mut s = [0.0f32; PAIR];
@@ -216,23 +220,48 @@ fn pushed_step_impl<const FMA: bool>(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2
         let at = pair * PAIR;
         for l in 0..PAIR {
             let i = at + l;
-            let d = mad::<FMA>(s0[i], f0, mad::<FMA>(s1[i], f1, mad::<FMA>(s2[i], f2, s3[i] * f3)));
+            let mut d = s3[i] * f3;
+            if HOOP {
+                d = mad::<FMA>(s2[i], f2, d);
+            }
+            if BOTH {
+                d = mad::<FMA>(s1[i], f1, d);
+            }
+            d = mad::<FMA>(s0[i], f0, d);
             let v = b.v[i] + d;
             let q = b.q[i] + d;
-            let a = mad::<FMA>(-(b.l[i] + damp * b.hand[i]), v, -b.k[i] * q);
+            let a = mad::<FMA>(loss[i], v, -b.k[i] * q);
             b.v[i] = v + a;
             b.q[i] = q + b.v[i];
             u0[l] = mad::<FMA>(phi[0][i], b.q[i], u0[l]);
-            u1[l] = mad::<FMA>(phi[1][i], b.q[i], u1[l]);
+            if BOTH {
+                u1[l] = mad::<FMA>(phi[1][i], b.q[i], u1[l]);
+            }
             s[l] = mad::<FMA>(b.c[i], a, mad::<FMA>(b.d[i], b.v[i], s[l]));
         }
     }
     [u0.iter().sum(), u1.iter().sum(), s.iter().sum()]
 }
+#[inline(always)]
+fn pushed_by_impl<const FMA: bool>(b: &mut Bank, loss: &[f32; N], phi: [&[f32; N]; 2], p: &Pushes, both: bool, hoop: bool) -> [f32; 3] {
+    match (both, hoop) {
+        (false, false) => pushed_step_impl::<FMA, false, false>(b, loss, phi, p),
+        (false, true) => pushed_step_impl::<FMA, false, true>(b, loss, phi, p),
+        (true, false) => pushed_step_impl::<FMA, true, false>(b, loss, phi, p),
+        (true, true) => pushed_step_impl::<FMA, true, true>(b, loss, phi, p),
+    }
+}
 dispatch! {
     /// [`push`] for everything that pushed at the last sample, then
-    /// [`free_step`], in one pass over the voices.
-    pub fn pushed_step(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2], p: &Pushes) -> [f32; 3] = pushed_step_impl
+    /// [`free_step`], in one pass over the voices. `loss` comes from
+    /// [`losses`]; the second hand and the hoop only count when asked for.
+    pub fn pushed_step(b: &mut Bank, loss: &[f32; N], phi: [&[f32; N]; 2], p: &Pushes, both: bool, hoop: bool) -> [f32; 3] = pushed_by_impl
+}
+
+/// What each voice loses per sample with a hand resting on the head, as a
+/// (negative) factor on its velocity.
+pub fn losses(b: &Bank, damp: f32) -> [f32; N] {
+    std::array::from_fn(|i| -(b.l[i] + damp * b.hand[i]))
 }
 
 #[inline(always)]

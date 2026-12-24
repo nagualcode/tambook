@@ -376,16 +376,22 @@ impl Drum {
 
     /// Something is on the head. Forces are applied to the voices at the
     /// start of the next sample, together with it; the sound of them is
-    /// added at once.
+    /// added at once. Nothing new lands in here: one hand stays one hand.
     fn touched(&mut self, damp: f32, out: &mut [f32]) {
         let patience = (0.0012 * self.fs) as u32;
         let Self { bank, hands, phi, push, hoop, gritty, knock, grain, direct, hoop_direct, gritty_direct, simd, .. } = self;
-        let mut p = bank::Pushes { shape: [&push[0], &push[1], hoop, gritty], force: [0.0; 4] };
+        let loss = bank::losses(bank, damp);
+        let both = hands[0].busy && hands[1].busy;
+        let knocked = knock.left > 0;
+        // Whoever is alone goes first.
+        let order = if hands[0].busy { [0, 1] } else { [1, 0] };
+        let phi = order.map(|h| &phi[h]);
+        let mut p = bank::Pushes { shape: [&push[order[0]], &push[order[1]], hoop, gritty], force: [0.0; 4] };
         for o in out {
-            let [u0, u1, mut s] = bank::pushed_step(*simd, bank, damp, phi, &p);
-            for (h, u) in [u0, u1].into_iter().enumerate() {
-                p.force[h] = if hands[h].busy { hands[h].meet(u, patience) } else { 0.0 };
-                s += p.force[h] * direct[h];
+            let [u0, u1, mut s] = bank::pushed_step(*simd, bank, &loss, phi, &p, both, knocked);
+            for ((h, u), f) in order.into_iter().zip([u0, u1]).zip(&mut p.force) {
+                *f = if hands[h].busy { hands[h].meet(u, patience) } else { 0.0 };
+                s += *f * direct[h];
             }
             p.force[2] = knock.tick();
             p.force[3] = grain.tick();
