@@ -150,7 +150,7 @@ Five MIDI files in `grooves/`, written for this map: **Ladeira** (samba-reggae, 
 
 **Does it sound like the real thing?** Averaged over ten bands, most strokes are two to three decibels away from the recordings they were measured against; the caixa and the virado are further, and the table says by how much. Some of those recordings are of Brazilian drums. None is of *those* drums in *that* street. [The record](docs/ACOUSTICS.md) says exactly what was compared with what. If you can record one stroke at a time in Salvador, we would like to hear from you.
 
-**It is using a lot of processor.** You have hired ninety-six drummers. Thirty-seven drums take an eighteenth of one core of a slow server; ten, a sixtieth. Send somebody home.
+**It is using a lot of processor.** You have hired ninety-six drummers. Thirty-seven drums take about a fifteenth of one core; ten, a fiftieth. Send somebody home.
 
 **Can I have each section on its own output?** Not yet. It is on the [roadmap](ROADMAP.md). For now, one instance per section works, and the players do not mind.
 

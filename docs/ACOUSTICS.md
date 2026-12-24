@@ -235,17 +235,23 @@ Whole ensembles, long-term level per octave, dB against the whole [MEASURED]:
 
 ## 12. What it costs
 
-Playing `grooves/Ladeira.mid` on one core of a 2.3 GHz server processor, 48 kHz,
-256-sample blocks, middle one of nine runs [MEASURED]:
+Playing `grooves/Ladeira.mid` on one core, 48 kHz, 256-sample blocks: how many
+times faster than real time, middle one of nine runs [MEASURED]. The first
+column is a 2.3 GHz server, the others are the machines that build the releases:
 
-| Preset | Drums | Times faster than real time |
-|---|---|---|
-| Um de Cada | 10 | 64 |
-| Ladeira | 37 | 18 |
-| Arrastão | 96 | 6.6 |
+| Preset | Drums | Server | Linux | Windows | Mac (M1) |
+|---|---|---|---|---|---|
+| Um de Cada | 10 | 64 | 54 | 50 | 40 |
+| Ladeira | 37 | 18 | 17 | 15 | 11 |
+| Arrastão | 96 | 6.6 | 7.3 | 6.4 | 4.5 |
+
+With 64-sample blocks the worst block on the Linux machine takes 20, 27 and 48%
+of the time it has. The Mac is a virtual one with noisy neighbours: a denser
+test gave 6.4 there on one visit and 10.9 on the next, with a change in between
+worth a tenth. Read its column as the least a Mac will do.
 
 One drum left to ring costs between 0.8 and 1.9 µs for every 667 µs of sound,
-and five to seven while something touches it. A voice waits for its own last
+and four and a half to seven while something touches it. A voice waits for its own last
 sample, so thirty-two of them are computed abreast and the wait is spent on the
 neighbours: on an Apple M1 that alone took ringing from 2.8 to 1.2 µs. The hot
 loops exist twice, as they come and with AVX2 and FMA, chosen when the engine
