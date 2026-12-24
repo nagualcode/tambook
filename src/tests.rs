@@ -2,7 +2,7 @@ use super::*;
 use crate::params::BlocoParamsParamId as P;
 use crate::params::key_id;
 use std::time::Duration;
-use truce_test::{InputSource, assert_no_audio_alloc, assertions, driver};
+use truce_test::{InputSource, TransportSpec, assert_no_audio_alloc, assertions, driver};
 
 /// Puts a preset on a fresh set of parameters.
 fn params_of(name: &str) -> Arc<BlocoParams> {
@@ -437,6 +437,32 @@ fn a_group_plays_while_its_key_is_down() {
     assert!(on > -30.0 && off < on - 12.0, "the group did not stop: {on:.1} {off:.1}");
     let [on, held, after] = run(1.0, 1.0);
     assert!(held > on - 3.0 && after < on - 25.0, "the pedal: {on:.1} {held:.1} {after:.1}");
+}
+
+/// Whoever comes in, comes in where the host is.
+#[test]
+fn the_group_comes_in_where_the_host_is() {
+    // Fundo I alone: seconds until it is heard, the host starting at `beats`.
+    let first = |beats: f64, meter: (u8, u8)| {
+        let r = driver!(Plugin)
+            .sample_rate(48_000.0)
+            .channels(2)
+            .transport(TransportSpec { playing: true, bpm: 120.0, position_beats: beats, time_signature: meter })
+            .set_param(P::Rhythm, 1.0 / 12.0)
+            .set_param(P::Loose, 0.0)
+            .duration(Duration::from_millis(2500))
+            .script(|s| s.note_on(50, 0.8))
+            .run();
+        r.output[0].iter().position(|x| x.abs() > 0.01).expect("a fundo") as f64 / 48_000.0
+    };
+    let steps: Vec<usize> = (0..16).filter(|s| crate::dsp::roda::RHYTHMS[0].at(crate::dsp::design::Kind::FundoI, 1, *s) != b'.').collect();
+    for beats in [0.0, 0.6, 32.0, 33.7] {
+        for meter in [(4, 4), (2, 4)] {
+            let want = steps.iter().map(|s| (0.25 * *s as f64 - beats).rem_euclid(4.0) * 0.5).fold(9.0, f64::min);
+            let got = first(beats, meter);
+            assert!((got - want).abs() < 0.02, "from beat {beats}: {got:.3} s against {want:.3} s");
+        }
+    }
 }
 
 /// The mod wheel is the leader's fist: heads stop ringing while it is closed.
