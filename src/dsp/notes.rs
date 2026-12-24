@@ -60,7 +60,7 @@ pub const KEYS: &[Key] = &[
     k(69, "Lead timbau open", &[(Timbau, Open, Lead)]),
     k(70, "Lead timbau slap", &[(Timbau, Slap, Lead)]),
     k(71, "Lead timbau bass", &[(Timbau, Bass, Lead)]),
-    // General Standard's own surdos.
+    // General MIDI 2's own surdos.
     k(86, "Fundo II muted", &[(FundoII, Muted, All)]),
     k(87, "Fundo II", &[(FundoII, Open, All)]),
 ];

@@ -95,6 +95,10 @@ jobs:
         shell: bash
         run: cargo test --release --lib --no-default-features --features rt-paranoid --locked
 
+      - name: How fast (printed, not enforced)
+        shell: bash
+        run: cargo test --release --lib --no-default-features --features rt-paranoid --locked speed -- --ignored --nocapture
+
       - name: Build plugin bundles
         shell: bash
         # Baseline x86-64: the engine picks AVX2 by itself when it is there.

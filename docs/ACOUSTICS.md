@@ -86,9 +86,9 @@ drum rings with 128 resonators (surdos) or 192 (the rest):
 - on the caixa, 72 of the lower head's own, for the wires to stir;
 - the shell and hoops, 8 to 16 of them [DESIGN].
 
-Every drum in a section is then a little off the design: each low mode by up to
-1%, the high ones by 5%, the shell by 7%, with its own levels and phases. Two
-drums of a section never share a spectrum.
+Every drum in a section is then a little off the design: each solved mode by
+0.7% (standard deviation), each drawn one by 5%, the shell by 3%, with its own
+levels and phases. Two drums of a section never share a spectrum.
 
 ## 4. The resonator
 
@@ -195,30 +195,30 @@ nobody pays twice for it.
 
 ## 11. Against recordings
 
-First 120 ms of single strokes; level of each band against the whole, dB, median
-of 5 to 14 recorded strokes and 12 of the engine's. Printed by
-`tools/closed_loop.py`. [MEASURED]
+First 120 ms of single strokes; level of each band against the whole, dB: median
+of 5 to 14 recorded strokes (the fundos: a single one) and of 12 of the
+engine's. Printed by `tools/closed_loop.py`. [MEASURED]
 
 | Stroke | | 60 | 120 | 250 | 500 | 1000 | 1800 | 3000 | 5000 | 8000 | 11000 | mean error |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Repique Open | recorded | -59 | -39 | -19 | -3 | -6 | -10 | -11 | -15 | -29 | -36 | |
-| | model | -41 | -31 | -13 | -3 | -6 | -11 | -12 | -15 | -30 | -38 | 2.1 dB |
+| | model | -42 | -32 | -14 | -3 | -6 | -10 | -13 | -14 | -31 | -37 | 2.0 dB |
 | Caixa Open | recorded | -48 | -39 | -22 | -4 | -6 | -8 | -11 | -12 | -15 | -21 | |
-| | model | -29 | -20 | -12 | -4 | -5 | -10 | -13 | -12 | -17 | -24 | 4.4 dB |
+| | model | -30 | -20 | -12 | -4 | -5 | -11 | -13 | -11 | -16 | -24 | 4.5 dB |
 | Timbau Open | recorded | -21 | -23 | -6 | -2 | -11 | -17 | -22 | -24 | -33 | -35 | |
-| | model | -14 | -18 | -5 | -3 | -11 | -22 | -21 | -26 | -36 | -38 | 2.6 dB |
+| | model | -15 | -18 | -6 | -2 | -11 | -22 | -22 | -26 | -34 | -39 | 2.2 dB |
 | Timbau Slap | recorded | -23 | -23 | -15 | -2 | -7 | -12 | -18 | -23 | -32 | -35 | |
-| | model | -28 | -26 | -10 | -3 | -8 | -8 | -18 | -23 | -31 | -34 | 2.4 dB |
+| | model | -28 | -27 | -10 | -2 | -8 | -9 | -19 | -24 | -31 | -35 | 2.2 dB |
 | Timbau Bass | recorded | -5 | -7 | -12 | -8 | -7 | -13 | -19 | -20 | -26 | -30 | |
-| | model | -5 | -8 | -8 | -6 | -13 | -21 | -15 | -20 | -30 | -32 | 3.0 dB |
+| | model | -5 | -8 | -8 | -6 | -13 | -20 | -15 | -19 | -28 | -31 | 2.8 dB |
 | Fundo II Open | recorded | -2 | -7 | -9 | -15 | -16 | -24 | -31 | -40 | -49 | -57 | |
-| | model | -2 | -7 | -11 | -14 | -22 | -29 | -28 | -39 | -49 | -54 | 2.2 dB |
+| | model | -2 | -7 | -11 | -14 | -22 | -28 | -27 | -39 | -49 | -55 | 2.3 dB |
 | Fundo I Open | recorded | -3 | -6 | -8 | -17 | -16 | -21 | -29 | -36 | -46 | -53 | |
-| | model | -2 | -7 | -10 | -17 | -24 | -22 | -31 | -39 | -46 | -55 | 2.1 dB |
+| | model | -2 | -7 | -10 | -17 | -24 | -22 | -31 | -39 | -47 | -55 | 2.2 dB |
 | Dobra Open | recorded | -22 | -2 | -6 | -9 | -17 | -27 | -27 | -34 | -42 | -54 | |
-| | model | -13 | -2 | -13 | -8 | -14 | -27 | -30 | -32 | -40 | -55 | 3.1 dB |
+| | model | -14 | -2 | -13 | -7 | -15 | -27 | -30 | -32 | -39 | -54 | 3.0 dB |
 | Virado Open | recorded | -39 | -3 | -7 | -7 | -14 | -25 | -27 | -30 | -38 | -46 | |
-| | model | -21 | -4 | -3 | -10 | -17 | -31 | -26 | -36 | -46 | -50 | 5.6 dB |
+| | model | -21 | -4 | -3 | -9 | -18 | -31 | -25 | -37 | -46 | -52 | 5.9 dB |
 
 The recorded strokes are a 12" repique and a caixa from BRID, a djembe standing
 in for the timbau (same hands, different skin), a surdo from a SoundFont and a
@@ -235,7 +235,8 @@ Whole ensembles, long-term level per octave, dB against the whole [MEASURED]:
 
 ## 12. What it costs
 
-On one core of a 2.3 GHz server processor, 48 kHz, 256-sample blocks [MEASURED]:
+Playing `grooves/Ladeira.mid` on one core of a 2.3 GHz server processor, 48 kHz,
+256-sample blocks [MEASURED]:
 
 | Preset | Drums | Times faster than real time |
 |---|---|---|
