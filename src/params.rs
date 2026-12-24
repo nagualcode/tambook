@@ -16,9 +16,41 @@ pub enum PlaceP {
     Court,
 }
 
+/// Your hands, or one of the rhythms of `dsp::roda`, in its order.
+#[derive(ParamEnum)]
+pub enum RhythmP {
+    #[name = "By hand"]
+    ByHand,
+    #[name = "Samba-Reggae"]
+    SambaReggae,
+    #[name = "Pixote"]
+    Pixote,
+    #[name = "Tamanquinho"]
+    Tamanquinho,
+    #[name = "Samba Afro"]
+    SambaAfro,
+    #[name = "Ijexá"]
+    Ijexa,
+    #[name = "Samba de Roda"]
+    SambaDeRoda,
+    #[name = "Pagodão"]
+    Pagodao,
+    #[name = "Samba Duro"]
+    SambaDuro,
+    #[name = "Reggae-Samba"]
+    ReggaeSamba,
+    #[name = "Fricote"]
+    Fricote,
+    #[name = "Marcha-Afro 2/4"]
+    MarchaAfro,
+    #[name = "Samba de Caboclo"]
+    SambaDeCaboclo,
+}
+
 #[derive(Params)]
 pub struct BlocoParams {
     // ---- Fundo II --------------------------------------------------------
+    /// In the bloco, or gone for a beer.
     #[param(name = "Fundo II On", short_name = "Fd2 On", group = "Fundo II", default = 1)]
     pub fundo2_on: BoolParam,
     /// How many are playing.
@@ -29,19 +61,18 @@ pub struct BlocoParams {
     /// The rods, all of them at once.
     #[param(name = "Fundo II Tune", short_name = "Fd2 Tun", group = "Fundo II", range = "linear(-7, 7)", default = 0, unit = "st")]
     pub fundo2_tune: FloatParam,
-    /// Decay against the drum as built.
+    /// Decay against the instrument as built.
     #[param(name = "Fundo II Ring", short_name = "Fd2 Rng", group = "Fundo II", range = "log(0.15, 3)", default = 1.0, format = "fmt_ratio")]
     pub fundo2_ring: FloatParam,
     /// Hardness of what hits it.
     #[param(name = "Fundo II Attack", short_name = "Fd2 Atk", group = "Fundo II", range = "log(0.1, 10)", default = 1.0, format = "fmt_attack")]
     pub fundo2_attack: FloatParam,
-    /// Spread of the players around the beat.
-    #[param(name = "Fundo II Loose", short_name = "Fd2 Lse", group = "Fundo II", range = "linear(0, 30)", default = 4.5, unit = "ms")]
-    pub fundo2_loose: FloatParam,
-    #[param(name = "Fundo II Side", short_name = "Fd2 Sde", group = "Fundo II", range = "linear(-1, 1)", default = 0.1, unit = "pan")]
+    /// Which side of the street.
+    #[param(name = "Fundo II Side", short_name = "Fd2 Sde", group = "Fundo II", range = "linear(-1, 1)", default = -0.24, unit = "pan")]
     pub fundo2_side: FloatParam,
 
     // ---- Fundo I ---------------------------------------------------------
+    /// In the bloco, or gone for a beer.
     #[param(name = "Fundo I On", short_name = "Fd1 On", group = "Fundo I", default = 1)]
     pub fundo1_on: BoolParam,
     /// How many are playing.
@@ -52,19 +83,18 @@ pub struct BlocoParams {
     /// The rods, all of them at once.
     #[param(name = "Fundo I Tune", short_name = "Fd1 Tun", group = "Fundo I", range = "linear(-7, 7)", default = 0, unit = "st")]
     pub fundo1_tune: FloatParam,
-    /// Decay against the drum as built.
+    /// Decay against the instrument as built.
     #[param(name = "Fundo I Ring", short_name = "Fd1 Rng", group = "Fundo I", range = "log(0.15, 3)", default = 1.0, format = "fmt_ratio")]
     pub fundo1_ring: FloatParam,
     /// Hardness of what hits it.
     #[param(name = "Fundo I Attack", short_name = "Fd1 Atk", group = "Fundo I", range = "log(0.1, 10)", default = 1.0, format = "fmt_attack")]
     pub fundo1_attack: FloatParam,
-    /// Spread of the players around the beat.
-    #[param(name = "Fundo I Loose", short_name = "Fd1 Lse", group = "Fundo I", range = "linear(0, 30)", default = 4.5, unit = "ms")]
-    pub fundo1_loose: FloatParam,
-    #[param(name = "Fundo I Side", short_name = "Fd1 Sde", group = "Fundo I", range = "linear(-1, 1)", default = -0.15, unit = "pan")]
+    /// Which side of the street.
+    #[param(name = "Fundo I Side", short_name = "Fd1 Sde", group = "Fundo I", range = "linear(-1, 1)", default = 0.24, unit = "pan")]
     pub fundo1_side: FloatParam,
 
     // ---- Dobra -----------------------------------------------------------
+    /// In the bloco, or gone for a beer.
     #[param(name = "Dobra On", short_name = "Dob On", group = "Dobra", default = 1)]
     pub dobra_on: BoolParam,
     /// How many are playing.
@@ -75,19 +105,18 @@ pub struct BlocoParams {
     /// The rods, all of them at once.
     #[param(name = "Dobra Tune", short_name = "Dob Tun", group = "Dobra", range = "linear(-7, 7)", default = 0, unit = "st")]
     pub dobra_tune: FloatParam,
-    /// Decay against the drum as built.
+    /// Decay against the instrument as built.
     #[param(name = "Dobra Ring", short_name = "Dob Rng", group = "Dobra", range = "log(0.15, 3)", default = 1.0, format = "fmt_ratio")]
     pub dobra_ring: FloatParam,
     /// Hardness of what hits it.
     #[param(name = "Dobra Attack", short_name = "Dob Atk", group = "Dobra", range = "log(0.1, 10)", default = 1.0, format = "fmt_attack")]
     pub dobra_attack: FloatParam,
-    /// Spread of the players around the beat.
-    #[param(name = "Dobra Loose", short_name = "Dob Lse", group = "Dobra", range = "linear(0, 30)", default = 5, unit = "ms")]
-    pub dobra_loose: FloatParam,
-    #[param(name = "Dobra Side", short_name = "Dob Sde", group = "Dobra", range = "linear(-1, 1)", default = 0.0, unit = "pan")]
+    /// Which side of the street.
+    #[param(name = "Dobra Side", short_name = "Dob Sde", group = "Dobra", range = "linear(-1, 1)", default = -0.4, unit = "pan")]
     pub dobra_side: FloatParam,
 
     // ---- Virado ----------------------------------------------------------
+    /// In the bloco, or gone for a beer.
     #[param(name = "Virado On", short_name = "Vir On", group = "Virado", default = 1)]
     pub virado_on: BoolParam,
     /// How many are playing.
@@ -98,19 +127,18 @@ pub struct BlocoParams {
     /// The rods, all of them at once.
     #[param(name = "Virado Tune", short_name = "Vir Tun", group = "Virado", range = "linear(-7, 7)", default = 0, unit = "st")]
     pub virado_tune: FloatParam,
-    /// Decay against the drum as built.
+    /// Decay against the instrument as built.
     #[param(name = "Virado Ring", short_name = "Vir Rng", group = "Virado", range = "log(0.15, 3)", default = 1.0, format = "fmt_ratio")]
     pub virado_ring: FloatParam,
     /// Hardness of what hits it.
     #[param(name = "Virado Attack", short_name = "Vir Atk", group = "Virado", range = "log(0.1, 10)", default = 1.0, format = "fmt_attack")]
     pub virado_attack: FloatParam,
-    /// Spread of the players around the beat.
-    #[param(name = "Virado Loose", short_name = "Vir Lse", group = "Virado", range = "linear(0, 30)", default = 5, unit = "ms")]
-    pub virado_loose: FloatParam,
-    #[param(name = "Virado Side", short_name = "Vir Sde", group = "Virado", range = "linear(-1, 1)", default = 0.35, unit = "pan")]
+    /// Which side of the street.
+    #[param(name = "Virado Side", short_name = "Vir Sde", group = "Virado", range = "linear(-1, 1)", default = -0.7, unit = "pan")]
     pub virado_side: FloatParam,
 
     // ---- Repique ---------------------------------------------------------
+    /// In the bloco, or gone for a beer.
     #[param(name = "Repique On", short_name = "Rep On", group = "Repique", default = 1)]
     pub repique_on: BoolParam,
     /// How many are playing.
@@ -121,19 +149,18 @@ pub struct BlocoParams {
     /// The rods, all of them at once.
     #[param(name = "Repique Tune", short_name = "Rep Tun", group = "Repique", range = "linear(-7, 7)", default = 0, unit = "st")]
     pub repique_tune: FloatParam,
-    /// Decay against the drum as built.
+    /// Decay against the instrument as built.
     #[param(name = "Repique Ring", short_name = "Rep Rng", group = "Repique", range = "log(0.15, 3)", default = 1.0, format = "fmt_ratio")]
     pub repique_ring: FloatParam,
     /// Hardness of what hits it.
     #[param(name = "Repique Attack", short_name = "Rep Atk", group = "Repique", range = "log(0.1, 10)", default = 1.0, format = "fmt_attack")]
     pub repique_attack: FloatParam,
-    /// Spread of the players around the beat.
-    #[param(name = "Repique Loose", short_name = "Rep Lse", group = "Repique", range = "linear(0, 30)", default = 6, unit = "ms")]
-    pub repique_loose: FloatParam,
-    #[param(name = "Repique Side", short_name = "Rep Sde", group = "Repique", range = "linear(-1, 1)", default = 0.05, unit = "pan")]
+    /// Which side of the street.
+    #[param(name = "Repique Side", short_name = "Rep Sde", group = "Repique", range = "linear(-1, 1)", default = -0.16, unit = "pan")]
     pub repique_side: FloatParam,
 
     // ---- Bacurinha -------------------------------------------------------
+    /// In the bloco, or gone for a beer.
     #[param(name = "Bacurinha On", short_name = "Bac On", group = "Bacurinha", default = 1)]
     pub bacurinha_on: BoolParam,
     /// How many are playing.
@@ -144,19 +171,18 @@ pub struct BlocoParams {
     /// The rods, all of them at once.
     #[param(name = "Bacurinha Tune", short_name = "Bac Tun", group = "Bacurinha", range = "linear(-7, 7)", default = 0, unit = "st")]
     pub bacurinha_tune: FloatParam,
-    /// Decay against the drum as built.
+    /// Decay against the instrument as built.
     #[param(name = "Bacurinha Ring", short_name = "Bac Rng", group = "Bacurinha", range = "log(0.15, 3)", default = 1.0, format = "fmt_ratio")]
     pub bacurinha_ring: FloatParam,
     /// Hardness of what hits it.
     #[param(name = "Bacurinha Attack", short_name = "Bac Atk", group = "Bacurinha", range = "log(0.1, 10)", default = 1.0, format = "fmt_attack")]
     pub bacurinha_attack: FloatParam,
-    /// Spread of the players around the beat.
-    #[param(name = "Bacurinha Loose", short_name = "Bac Lse", group = "Bacurinha", range = "linear(0, 30)", default = 5, unit = "ms")]
-    pub bacurinha_loose: FloatParam,
-    #[param(name = "Bacurinha Side", short_name = "Bac Sde", group = "Bacurinha", range = "linear(-1, 1)", default = -0.4, unit = "pan")]
+    /// Which side of the street.
+    #[param(name = "Bacurinha Side", short_name = "Bac Sde", group = "Bacurinha", range = "linear(-1, 1)", default = 0.7, unit = "pan")]
     pub bacurinha_side: FloatParam,
 
     // ---- Caixa -----------------------------------------------------------
+    /// In the bloco, or gone for a beer.
     #[param(name = "Caixa On", short_name = "Cx On", group = "Caixa", default = 1)]
     pub caixa_on: BoolParam,
     /// How many are playing.
@@ -167,19 +193,18 @@ pub struct BlocoParams {
     /// The rods, all of them at once.
     #[param(name = "Caixa Tune", short_name = "Cx Tun", group = "Caixa", range = "linear(-7, 7)", default = 0, unit = "st")]
     pub caixa_tune: FloatParam,
-    /// Decay against the drum as built.
+    /// Decay against the instrument as built.
     #[param(name = "Caixa Ring", short_name = "Cx Rng", group = "Caixa", range = "log(0.15, 3)", default = 1.0, format = "fmt_ratio")]
     pub caixa_ring: FloatParam,
     /// Hardness of what hits it.
     #[param(name = "Caixa Attack", short_name = "Cx Atk", group = "Caixa", range = "log(0.1, 10)", default = 1.0, format = "fmt_attack")]
     pub caixa_attack: FloatParam,
-    /// Spread of the players around the beat.
-    #[param(name = "Caixa Loose", short_name = "Cx Lse", group = "Caixa", range = "linear(0, 30)", default = 5, unit = "ms")]
-    pub caixa_loose: FloatParam,
-    #[param(name = "Caixa Side", short_name = "Cx Sde", group = "Caixa", range = "linear(-1, 1)", default = -0.05, unit = "pan")]
+    /// Which side of the street.
+    #[param(name = "Caixa Side", short_name = "Cx Sde", group = "Caixa", range = "linear(-1, 1)", default = 0.4, unit = "pan")]
     pub caixa_side: FloatParam,
 
     // ---- Timbau ----------------------------------------------------------
+    /// In the bloco, or gone for a beer.
     #[param(name = "Timbau On", short_name = "Tbl On", group = "Timbau", default = 1)]
     pub timbau_on: BoolParam,
     /// How many are playing.
@@ -190,45 +215,86 @@ pub struct BlocoParams {
     /// The rods, all of them at once.
     #[param(name = "Timbau Tune", short_name = "Tbl Tun", group = "Timbau", range = "linear(-7, 7)", default = 0, unit = "st")]
     pub timbau_tune: FloatParam,
-    /// Decay against the drum as built.
+    /// Decay against the instrument as built.
     #[param(name = "Timbau Ring", short_name = "Tbl Rng", group = "Timbau", range = "log(0.15, 3)", default = 1.0, format = "fmt_ratio")]
     pub timbau_ring: FloatParam,
     /// Hardness of what hits it.
     #[param(name = "Timbau Attack", short_name = "Tbl Atk", group = "Timbau", range = "log(0.1, 10)", default = 1.0, format = "fmt_attack")]
     pub timbau_attack: FloatParam,
-    /// Spread of the players around the beat.
-    #[param(name = "Timbau Loose", short_name = "Tbl Lse", group = "Timbau", range = "linear(0, 30)", default = 7, unit = "ms")]
-    pub timbau_loose: FloatParam,
-    #[param(name = "Timbau Side", short_name = "Tbl Sde", group = "Timbau", range = "linear(-1, 1)", default = 0.0, unit = "pan")]
+    /// Which side of the street.
+    #[param(name = "Timbau Side", short_name = "Tbl Sde", group = "Timbau", range = "linear(-1, 1)", default = 0.18, unit = "pan")]
     pub timbau_side: FloatParam,
 
+    // ---- Agogô -----------------------------------------------------------
+    /// In the bloco, or gone for a beer.
+    #[param(name = "Agogô On", short_name = "Ago On", group = "Agogô", default = 1)]
+    pub agogo_on: BoolParam,
+    /// How many are playing.
+    #[param(name = "Agogô Players", short_name = "Ago Pl", group = "Agogô", range = "discrete(1, 4)", default = 1)]
+    pub agogo_players: IntParam,
+    #[param(name = "Agogô Level", short_name = "Ago Lvl", group = "Agogô", range = "linear(-30, 12)", default = 0, unit = "dB")]
+    pub agogo_level: FloatParam,
+    /// The rods, all of them at once.
+    #[param(name = "Agogô Tune", short_name = "Ago Tun", group = "Agogô", range = "linear(-7, 7)", default = 0, unit = "st")]
+    pub agogo_tune: FloatParam,
+    /// Decay against the instrument as built.
+    #[param(name = "Agogô Ring", short_name = "Ago Rng", group = "Agogô", range = "log(0.15, 3)", default = 1.0, format = "fmt_ratio")]
+    pub agogo_ring: FloatParam,
+    /// Hardness of what hits it.
+    #[param(name = "Agogô Attack", short_name = "Ago Atk", group = "Agogô", range = "log(0.1, 10)", default = 1.0, format = "fmt_attack")]
+    pub agogo_attack: FloatParam,
+    /// Which side of the street.
+    #[param(name = "Agogô Side", short_name = "Ago Sde", group = "Agogô", range = "linear(-1, 1)", default = -0.53, unit = "pan")]
+    pub agogo_side: FloatParam,
+
+    // ---- Bloco -----------------------------------------------------------
+    /// In the bloco, or gone for a beer.
+    #[param(name = "Bloco On", short_name = "Blo On", group = "Bloco", default = 1)]
+    pub bloco_on: BoolParam,
+    /// How many are playing.
+    #[param(name = "Bloco Players", short_name = "Blo Pl", group = "Bloco", range = "discrete(1, 12)", default = 1)]
+    pub bloco_players: IntParam,
+    #[param(name = "Bloco Level", short_name = "Blo Lvl", group = "Bloco", range = "linear(-30, 12)", default = 0, unit = "dB")]
+    pub bloco_level: FloatParam,
+    /// The rods, all of them at once.
+    #[param(name = "Bloco Tune", short_name = "Blo Tun", group = "Bloco", range = "linear(-7, 7)", default = 0, unit = "st")]
+    pub bloco_tune: FloatParam,
+    /// Decay against the instrument as built.
+    #[param(name = "Bloco Ring", short_name = "Blo Rng", group = "Bloco", range = "log(0.15, 3)", default = 1.0, format = "fmt_ratio")]
+    pub bloco_ring: FloatParam,
+    /// Hardness of what hits it.
+    #[param(name = "Bloco Attack", short_name = "Blo Atk", group = "Bloco", range = "log(0.1, 10)", default = 1.0, format = "fmt_attack")]
+    pub bloco_attack: FloatParam,
+    /// Which side of the street.
+    #[param(name = "Bloco Side", short_name = "Blo Sde", group = "Bloco", range = "linear(-1, 1)", default = 0.53, unit = "pan")]
+    pub bloco_side: FloatParam,
+
     // ---- everybody ----------------------------------------------------
+    /// One key, one blow; or one key, a whole part of a rhythm.
+    #[param(name = "Rhythm", group = "Bloco", default = 0)]
+    pub rhythm: EnumParam<RhythmP>,
+    /// The host's, or one of its own.
+    #[param(name = "Tempo", group = "Bloco", range = "linear(59, 180)", default = 59, format = "fmt_tempo")]
+    pub tempo: FloatParam,
     #[param(name = "Place", group = "Bloco", default = 1)]
     pub place: EnumParam<PlaceP>,
     /// How much of the place is heard.
     #[param(name = "Room", group = "Bloco", range = "linear(0, 1)", default = 0.32, unit = "%")]
     pub room: FloatParam,
-    /// Microphones from over the heads to down the street.
+    /// Microphones from over the heads to down the street; the further, the
+    /// wider everybody stands.
     #[param(name = "Distance", group = "Bloco", range = "linear(0, 1)", default = 0.42, format = "fmt_distance")]
     pub distance: FloatParam,
-    #[param(name = "Width", group = "Bloco", range = "linear(0, 1.5)", default = 1.0, unit = "%")]
-    pub width: FloatParam,
-    /// All the sections' Loose at once.
-    #[param(name = "Crowd", group = "Bloco", range = "linear(0, 2)", default = 1.0, format = "fmt_crowd")]
-    pub crowd: FloatParam,
-    /// Tension of the snares under the caixas.
-    #[param(name = "Wires", group = "Bloco", range = "linear(0, 1)", default = 0.45, unit = "%")]
-    pub wires: FloatParam,
-    /// The leader's closed hand: damps every head (also the mod wheel).
-    #[param(name = "Fist", group = "Bloco", range = "linear(0, 1)", default = 0.0, unit = "%")]
-    pub fist: FloatParam,
+    /// How close together everybody lands.
+    #[param(name = "Loose", group = "Bloco", range = "linear(0, 2)", default = 1.0, format = "fmt_loose")]
+    pub loose: FloatParam,
     /// Compression of the whole.
     #[param(name = "Glue", group = "Bloco", range = "linear(0, 1)", default = 0.30, unit = "%")]
     pub glue: FloatParam,
     #[param(name = "Output", group = "Bloco", range = "linear(-24, 12)", default = 0.0, unit = "dB")]
     pub output: FloatParam,
 
-    /// Colour of the page: 0 paper, 1 lamp, 2 night.
+    /// Colour of the page: 0 day, 1 dusk, 2 night.
     #[persist]
     pub page: AtomicCell<u32>,
     #[skip]
@@ -248,19 +314,22 @@ pub struct SectionIds {
     pub tune: P,
     pub ring: P,
     pub attack: P,
-    pub loose: P,
     pub side: P,
+    /// Most players it can field.
+    pub most: u32,
 }
 
 pub const SECTION_IDS: [SectionIds; SECTIONS] = [
-    SectionIds { name: "Fundo II", key: "fundo2", on: P::Fundo2On, players: P::Fundo2Players, level: P::Fundo2Level, tune: P::Fundo2Tune, ring: P::Fundo2Ring, attack: P::Fundo2Attack, loose: P::Fundo2Loose, side: P::Fundo2Side },
-    SectionIds { name: "Fundo I", key: "fundo1", on: P::Fundo1On, players: P::Fundo1Players, level: P::Fundo1Level, tune: P::Fundo1Tune, ring: P::Fundo1Ring, attack: P::Fundo1Attack, loose: P::Fundo1Loose, side: P::Fundo1Side },
-    SectionIds { name: "Dobra", key: "dobra", on: P::DobraOn, players: P::DobraPlayers, level: P::DobraLevel, tune: P::DobraTune, ring: P::DobraRing, attack: P::DobraAttack, loose: P::DobraLoose, side: P::DobraSide },
-    SectionIds { name: "Virado", key: "virado", on: P::ViradoOn, players: P::ViradoPlayers, level: P::ViradoLevel, tune: P::ViradoTune, ring: P::ViradoRing, attack: P::ViradoAttack, loose: P::ViradoLoose, side: P::ViradoSide },
-    SectionIds { name: "Repique", key: "repique", on: P::RepiqueOn, players: P::RepiquePlayers, level: P::RepiqueLevel, tune: P::RepiqueTune, ring: P::RepiqueRing, attack: P::RepiqueAttack, loose: P::RepiqueLoose, side: P::RepiqueSide },
-    SectionIds { name: "Bacurinha", key: "bacurinha", on: P::BacurinhaOn, players: P::BacurinhaPlayers, level: P::BacurinhaLevel, tune: P::BacurinhaTune, ring: P::BacurinhaRing, attack: P::BacurinhaAttack, loose: P::BacurinhaLoose, side: P::BacurinhaSide },
-    SectionIds { name: "Caixa", key: "caixa", on: P::CaixaOn, players: P::CaixaPlayers, level: P::CaixaLevel, tune: P::CaixaTune, ring: P::CaixaRing, attack: P::CaixaAttack, loose: P::CaixaLoose, side: P::CaixaSide },
-    SectionIds { name: "Timbau", key: "timbau", on: P::TimbauOn, players: P::TimbauPlayers, level: P::TimbauLevel, tune: P::TimbauTune, ring: P::TimbauRing, attack: P::TimbauAttack, loose: P::TimbauLoose, side: P::TimbauSide },
+    SectionIds { name: "Fundo II", key: "fundo2", on: P::Fundo2On, players: P::Fundo2Players, level: P::Fundo2Level, tune: P::Fundo2Tune, ring: P::Fundo2Ring, attack: P::Fundo2Attack, side: P::Fundo2Side, most: 12 },
+    SectionIds { name: "Fundo I", key: "fundo1", on: P::Fundo1On, players: P::Fundo1Players, level: P::Fundo1Level, tune: P::Fundo1Tune, ring: P::Fundo1Ring, attack: P::Fundo1Attack, side: P::Fundo1Side, most: 12 },
+    SectionIds { name: "Dobra", key: "dobra", on: P::DobraOn, players: P::DobraPlayers, level: P::DobraLevel, tune: P::DobraTune, ring: P::DobraRing, attack: P::DobraAttack, side: P::DobraSide, most: 12 },
+    SectionIds { name: "Virado", key: "virado", on: P::ViradoOn, players: P::ViradoPlayers, level: P::ViradoLevel, tune: P::ViradoTune, ring: P::ViradoRing, attack: P::ViradoAttack, side: P::ViradoSide, most: 4 },
+    SectionIds { name: "Repique", key: "repique", on: P::RepiqueOn, players: P::RepiquePlayers, level: P::RepiqueLevel, tune: P::RepiqueTune, ring: P::RepiqueRing, attack: P::RepiqueAttack, side: P::RepiqueSide, most: 12 },
+    SectionIds { name: "Bacurinha", key: "bacurinha", on: P::BacurinhaOn, players: P::BacurinhaPlayers, level: P::BacurinhaLevel, tune: P::BacurinhaTune, ring: P::BacurinhaRing, attack: P::BacurinhaAttack, side: P::BacurinhaSide, most: 12 },
+    SectionIds { name: "Caixa", key: "caixa", on: P::CaixaOn, players: P::CaixaPlayers, level: P::CaixaLevel, tune: P::CaixaTune, ring: P::CaixaRing, attack: P::CaixaAttack, side: P::CaixaSide, most: 12 },
+    SectionIds { name: "Timbau", key: "timbau", on: P::TimbauOn, players: P::TimbauPlayers, level: P::TimbauLevel, tune: P::TimbauTune, ring: P::TimbauRing, attack: P::TimbauAttack, side: P::TimbauSide, most: 12 },
+    SectionIds { name: "Agogô", key: "agogo", on: P::AgogoOn, players: P::AgogoPlayers, level: P::AgogoLevel, tune: P::AgogoTune, ring: P::AgogoRing, attack: P::AgogoAttack, side: P::AgogoSide, most: 4 },
+    SectionIds { name: "Bloco", key: "bloco", on: P::BlocoOn, players: P::BlocoPlayers, level: P::BlocoLevel, tune: P::BlocoTune, ring: P::BlocoRing, attack: P::BlocoAttack, side: P::BlocoSide, most: 12 },
 ];
 
 /// Decibels to gain; the bottom of the range is silence.
@@ -290,7 +359,7 @@ impl BlocoParams {
             _ => "Balcony".into(),
         }
     }
-    pub fn fmt_crowd(&self, v: f64) -> String {
+    pub fn fmt_loose(&self, v: f64) -> String {
         match v {
             v if v < 0.03 => "One body".into(),
             v if v < 0.6 => "Rehearsed".into(),
@@ -299,29 +368,39 @@ impl BlocoParams {
             _ => "Ash Wed.".into(),
         }
     }
+    pub fn fmt_tempo(&self, v: f64) -> String {
+        if v < 59.5 { "Host".into() } else { format!("{v:.0}") }
+    }
 
     pub fn controls(&self) -> Controls {
-        let s = |on: &BoolParam, players: &IntParam, level: &FloatParam, tune: &FloatParam, ring: &FloatParam, attack: &FloatParam, loose: &FloatParam, side: &FloatParam| SectionControls {
+        let s = |on: &BoolParam, players: &IntParam, level: &FloatParam, tune: &FloatParam, ring: &FloatParam, attack: &FloatParam, side: &FloatParam| SectionControls {
+            on: on.value(),
             players: players.value().clamp(1, 12) as u32,
-            level: if on.value() { gain(level.value()) } else { 0.0 },
+            level: gain(level.value()),
             tune: tune.value(),
             ring: ring.value(),
             hard: attack.value(),
-            loose: loose.value(),
             side: side.value(),
         };
+        let far = self.distance.value();
+        // Long strings are slack strings.
+        let wires = (0.45 - 0.35 * self.caixa_ring.value().max(0.1).log2()).clamp(0.0, 1.0);
         Controls {
             sections: [
-                s(&self.fundo2_on, &self.fundo2_players, &self.fundo2_level, &self.fundo2_tune, &self.fundo2_ring, &self.fundo2_attack, &self.fundo2_loose, &self.fundo2_side),
-                s(&self.fundo1_on, &self.fundo1_players, &self.fundo1_level, &self.fundo1_tune, &self.fundo1_ring, &self.fundo1_attack, &self.fundo1_loose, &self.fundo1_side),
-                s(&self.dobra_on, &self.dobra_players, &self.dobra_level, &self.dobra_tune, &self.dobra_ring, &self.dobra_attack, &self.dobra_loose, &self.dobra_side),
-                s(&self.virado_on, &self.virado_players, &self.virado_level, &self.virado_tune, &self.virado_ring, &self.virado_attack, &self.virado_loose, &self.virado_side),
-                s(&self.repique_on, &self.repique_players, &self.repique_level, &self.repique_tune, &self.repique_ring, &self.repique_attack, &self.repique_loose, &self.repique_side),
-                s(&self.bacurinha_on, &self.bacurinha_players, &self.bacurinha_level, &self.bacurinha_tune, &self.bacurinha_ring, &self.bacurinha_attack, &self.bacurinha_loose, &self.bacurinha_side),
-                s(&self.caixa_on, &self.caixa_players, &self.caixa_level, &self.caixa_tune, &self.caixa_ring, &self.caixa_attack, &self.caixa_loose, &self.caixa_side),
-                s(&self.timbau_on, &self.timbau_players, &self.timbau_level, &self.timbau_tune, &self.timbau_ring, &self.timbau_attack, &self.timbau_loose, &self.timbau_side),
+                s(&self.fundo2_on, &self.fundo2_players, &self.fundo2_level, &self.fundo2_tune, &self.fundo2_ring, &self.fundo2_attack, &self.fundo2_side),
+                s(&self.fundo1_on, &self.fundo1_players, &self.fundo1_level, &self.fundo1_tune, &self.fundo1_ring, &self.fundo1_attack, &self.fundo1_side),
+                s(&self.dobra_on, &self.dobra_players, &self.dobra_level, &self.dobra_tune, &self.dobra_ring, &self.dobra_attack, &self.dobra_side),
+                s(&self.virado_on, &self.virado_players, &self.virado_level, &self.virado_tune, &self.virado_ring, &self.virado_attack, &self.virado_side),
+                s(&self.repique_on, &self.repique_players, &self.repique_level, &self.repique_tune, &self.repique_ring, &self.repique_attack, &self.repique_side),
+                s(&self.bacurinha_on, &self.bacurinha_players, &self.bacurinha_level, &self.bacurinha_tune, &self.bacurinha_ring, &self.bacurinha_attack, &self.bacurinha_side),
+                s(&self.caixa_on, &self.caixa_players, &self.caixa_level, &self.caixa_tune, &self.caixa_ring, &self.caixa_attack, &self.caixa_side),
+                s(&self.timbau_on, &self.timbau_players, &self.timbau_level, &self.timbau_tune, &self.timbau_ring, &self.timbau_attack, &self.timbau_side),
+                s(&self.agogo_on, &self.agogo_players, &self.agogo_level, &self.agogo_tune, &self.agogo_ring, &self.agogo_attack, &self.agogo_side),
+                s(&self.bloco_on, &self.bloco_players, &self.bloco_level, &self.bloco_tune, &self.bloco_ring, &self.bloco_attack, &self.bloco_side),
             ],
-            common: Common { air: self.distance.value(), wires: self.wires.value(), width: self.width.value(), loose: self.crowd.value(), choke: self.fist.value() },
+            common: Common { air: far, wires, width: 0.72 + 0.62 * far, loose: self.loose.value(), choke: 0.0 },
+            rhythm: self.rhythm.value().to_index(),
+            tempo: (self.tempo.value() >= 59.5).then(|| self.tempo.value()),
             place: PLACES[self.place.value().to_index().min(3)],
             room: self.room.value(),
             glue: self.glue.value(),
@@ -339,7 +418,6 @@ pub fn key_id(key: &str) -> Option<P> {
         "fundo2_tune" => P::Fundo2Tune,
         "fundo2_ring" => P::Fundo2Ring,
         "fundo2_attack" => P::Fundo2Attack,
-        "fundo2_loose" => P::Fundo2Loose,
         "fundo2_side" => P::Fundo2Side,
         "fundo1_on" => P::Fundo1On,
         "fundo1_players" => P::Fundo1Players,
@@ -347,7 +425,6 @@ pub fn key_id(key: &str) -> Option<P> {
         "fundo1_tune" => P::Fundo1Tune,
         "fundo1_ring" => P::Fundo1Ring,
         "fundo1_attack" => P::Fundo1Attack,
-        "fundo1_loose" => P::Fundo1Loose,
         "fundo1_side" => P::Fundo1Side,
         "dobra_on" => P::DobraOn,
         "dobra_players" => P::DobraPlayers,
@@ -355,7 +432,6 @@ pub fn key_id(key: &str) -> Option<P> {
         "dobra_tune" => P::DobraTune,
         "dobra_ring" => P::DobraRing,
         "dobra_attack" => P::DobraAttack,
-        "dobra_loose" => P::DobraLoose,
         "dobra_side" => P::DobraSide,
         "virado_on" => P::ViradoOn,
         "virado_players" => P::ViradoPlayers,
@@ -363,7 +439,6 @@ pub fn key_id(key: &str) -> Option<P> {
         "virado_tune" => P::ViradoTune,
         "virado_ring" => P::ViradoRing,
         "virado_attack" => P::ViradoAttack,
-        "virado_loose" => P::ViradoLoose,
         "virado_side" => P::ViradoSide,
         "repique_on" => P::RepiqueOn,
         "repique_players" => P::RepiquePlayers,
@@ -371,7 +446,6 @@ pub fn key_id(key: &str) -> Option<P> {
         "repique_tune" => P::RepiqueTune,
         "repique_ring" => P::RepiqueRing,
         "repique_attack" => P::RepiqueAttack,
-        "repique_loose" => P::RepiqueLoose,
         "repique_side" => P::RepiqueSide,
         "bacurinha_on" => P::BacurinhaOn,
         "bacurinha_players" => P::BacurinhaPlayers,
@@ -379,7 +453,6 @@ pub fn key_id(key: &str) -> Option<P> {
         "bacurinha_tune" => P::BacurinhaTune,
         "bacurinha_ring" => P::BacurinhaRing,
         "bacurinha_attack" => P::BacurinhaAttack,
-        "bacurinha_loose" => P::BacurinhaLoose,
         "bacurinha_side" => P::BacurinhaSide,
         "caixa_on" => P::CaixaOn,
         "caixa_players" => P::CaixaPlayers,
@@ -387,7 +460,6 @@ pub fn key_id(key: &str) -> Option<P> {
         "caixa_tune" => P::CaixaTune,
         "caixa_ring" => P::CaixaRing,
         "caixa_attack" => P::CaixaAttack,
-        "caixa_loose" => P::CaixaLoose,
         "caixa_side" => P::CaixaSide,
         "timbau_on" => P::TimbauOn,
         "timbau_players" => P::TimbauPlayers,
@@ -395,15 +467,27 @@ pub fn key_id(key: &str) -> Option<P> {
         "timbau_tune" => P::TimbauTune,
         "timbau_ring" => P::TimbauRing,
         "timbau_attack" => P::TimbauAttack,
-        "timbau_loose" => P::TimbauLoose,
         "timbau_side" => P::TimbauSide,
+        "agogo_on" => P::AgogoOn,
+        "agogo_players" => P::AgogoPlayers,
+        "agogo_level" => P::AgogoLevel,
+        "agogo_tune" => P::AgogoTune,
+        "agogo_ring" => P::AgogoRing,
+        "agogo_attack" => P::AgogoAttack,
+        "agogo_side" => P::AgogoSide,
+        "bloco_on" => P::BlocoOn,
+        "bloco_players" => P::BlocoPlayers,
+        "bloco_level" => P::BlocoLevel,
+        "bloco_tune" => P::BlocoTune,
+        "bloco_ring" => P::BlocoRing,
+        "bloco_attack" => P::BlocoAttack,
+        "bloco_side" => P::BlocoSide,
+        "rhythm" => P::Rhythm,
+        "tempo" => P::Tempo,
         "place" => P::Place,
         "room" => P::Room,
         "distance" => P::Distance,
-        "width" => P::Width,
-        "crowd" => P::Crowd,
-        "wires" => P::Wires,
-        "fist" => P::Fist,
+        "loose" => P::Loose,
         "glue" => P::Glue,
         "output" => P::Output,
         _ => return None,
@@ -419,12 +503,17 @@ pub struct UiShared {
     pub swing: [[AtomicU32; SEATS]; SECTIONS],
     /// Output peaks.
     pub peak: [AtomicU32; 2],
-    /// The leader's fist as it is, wheel included.
-    pub fist: AtomicU32,
     /// Bumped by the editor when it loads a preset: everything stops.
     pub preset_epoch: AtomicU32,
     pub panic: AtomicU32,
-    /// `note << 8 | velocity`, and how many were ever asked.
+    /// The sixteenth, the part and the fill the group is at, one more than
+    /// each; which cues are held, a bit each; and the tempo.
+    pub step: AtomicU32,
+    pub part: AtomicU32,
+    pub fill: AtomicU32,
+    pub lit: AtomicU32,
+    pub bpm: AtomicU32,
+    /// `pad << 16 | note << 8 | velocity`, and how many were ever asked.
     asked: [AtomicU32; ASKED],
     count: AtomicU32,
 }
@@ -432,25 +521,25 @@ pub struct UiShared {
 impl Default for UiShared {
     fn default() -> Self {
         let z = || AtomicU32::new(0);
-        Self { swing: std::array::from_fn(|_| std::array::from_fn(|_| z())), peak: [z(), z()], fist: z(), preset_epoch: z(), panic: z(), asked: std::array::from_fn(|_| z()), count: z() }
+        Self { swing: std::array::from_fn(|_| std::array::from_fn(|_| z())), peak: [z(), z()], preset_epoch: z(), panic: z(), step: z(), part: z(), fill: z(), lit: z(), bpm: z(), asked: std::array::from_fn(|_| z()), count: z() }
     }
 }
 
 impl UiShared {
-    /// Play a key from the editor.
-    pub fn ask(&self, note: u8, velocity: f32) {
+    /// Play a key from the editor; `pad`: put it down, or lift it.
+    pub fn ask(&self, note: u8, velocity: f32, pad: bool) {
         let n = self.count.load(Ordering::Relaxed);
-        self.asked[n as usize % ASKED].store(u32::from(note) << 8 | (velocity.clamp(0.0, 1.0) * 127.0) as u32, Ordering::Relaxed);
+        self.asked[n as usize % ASKED].store(u32::from(pad) << 16 | u32::from(note) << 8 | (velocity.clamp(0.0, 1.0) * 127.0) as u32, Ordering::Relaxed);
         self.count.store(n.wrapping_add(1), Ordering::Release);
     }
 
     /// Take what was asked since `seen`.
-    pub fn answer(&self, seen: &mut u32, mut play: impl FnMut(u8, f32)) {
+    pub fn answer(&self, seen: &mut u32, mut play: impl FnMut(u8, f32, bool)) {
         let n = self.count.load(Ordering::Acquire);
         let behind = n.wrapping_sub(*seen).min(ASKED as u32);
         for k in (n.wrapping_sub(behind)..).take(behind as usize) {
             let v = self.asked[k as usize % ASKED].load(Ordering::Relaxed);
-            play((v >> 8) as u8, (v & 0xff) as f32 / 127.0);
+            play((v >> 8) as u8, (v & 0xff) as f32 / 127.0, v >> 16 != 0);
         }
         *seen = n;
     }

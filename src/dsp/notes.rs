@@ -1,7 +1,8 @@
 //! Which key is which. The low octaves follow General MIDI closely enough
 //! that an ordinary drum pattern, sent here unchanged, comes out as a
 //! bloco: kick → fundo, snare → caixa, hats → repique, toms → dobra and
-//! virado, bongos → bacurinha, congas → timbau.
+//! virado, bongos → bacurinha, congas → timbau, claves and wood block →
+//! bloco, triangle → triangle.
 
 use super::bloco::Who;
 use super::design::Kind;
@@ -47,7 +48,7 @@ pub const KEYS: &[Key] = &[
     k(56, "Dobra rim", &[(Dobra, Rim, All)]),
     k(57, "Fundo rims", &[(FundoII, Rim, All), (FundoI, Rim, All)]),
     k(58, "Virado muted", &[(Virado, Muted, All)]),
-    k(59, "Everybody", &[(FundoII, Accent, All), (FundoI, Accent, All), (Dobra, Accent, All), (Virado, Accent, All), (Repique, Accent, All), (Bacurinha, Accent, All), (Caixa, Accent, All), (Timbau, Slap, All)]),
+    k(59, "Everybody", &[(FundoII, Accent, All), (FundoI, Accent, All), (Dobra, Accent, All), (Virado, Accent, All), (Repique, Accent, All), (Bacurinha, Accent, All), (Caixa, Accent, All), (Timbau, Slap, All), (Agogo, Open, Rack(1)), (Bloco, Accent, All)]),
     k(60, "Bacurinha", &[(Bacurinha, Open, All)]),
     k(61, "Bacurinha accent", &[(Bacurinha, Accent, All)]),
     k(62, "Timbau slap", &[(Timbau, Slap, All)]),
@@ -60,6 +61,14 @@ pub const KEYS: &[Key] = &[
     k(69, "Lead timbau open", &[(Timbau, Open, Lead)]),
     k(70, "Lead timbau slap", &[(Timbau, Slap, Lead)]),
     k(71, "Lead timbau bass", &[(Timbau, Bass, Lead)]),
+    k(72, "Agogô low", &[(Agogo, Open, Rack(0))]),
+    k(73, "Agogô low muted", &[(Agogo, Muted, Rack(0))]),
+    k(74, "Agogô high", &[(Agogo, Open, Rack(1))]),
+    k(75, "Bloco", &[(Bloco, Open, All)]),
+    k(76, "Bloco accent", &[(Bloco, Accent, All)]),
+    k(77, "Agogô high muted", &[(Agogo, Muted, Rack(1))]),
+    k(80, "Triangle held", &[(Agogo, Muted, Rack(2))]),
+    k(81, "Triangle open", &[(Agogo, Open, Rack(2))]),
     // General MIDI 2's own surdos.
     k(86, "Fundo II muted", &[(FundoII, Muted, All)]),
     k(87, "Fundo II", &[(FundoII, Open, All)]),

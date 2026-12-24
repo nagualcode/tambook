@@ -1,25 +1,26 @@
-//! Editor: the bloco seen from a first-floor window.
+//! Editor: a flat stage, ten people on it, and as little else as possible.
 //!
-//! The picture is the street: every circle is a drum that is really being
-//! computed, every person is the one playing it, and a head lights up with
-//! the energy the model says is in it. Under it (beside it, when the window
-//! is tall) one column per section, in the section's colour, with the same
-//! seven controls in the same order; to the right, what everybody shares.
-//! No knobs: a control is a bar you push along. No virtual keyboard: the
-//! Keys card says which note is which, and answers when touched.
+//! The people are the controls. Touch one and he plays; drag him across the
+//! stage and he is heard from there; forward is louder. Touch his name and he
+//! leaves, or comes back. Underneath are the keys of whoever is chosen (or,
+//! when the group plays by itself, the parts it can play), six discs of his
+//! own and six that concern everybody. A control is a disc that fills up.
 //!
-//! Five plans hold the same controls: `Wide`, `Tall` and `Low` show every
-//! section at once, `Small` and `Slim` one at a time. Whichever fills the
-//! window and can still be read is used.
+//! One plan, laid out for whatever window it is given: side by side when it
+//! is wide, on top of one another when it is tall, panel to the right when it
+//! is a strip along the bottom of a host.
 
-mod art;
-mod cards;
+mod card;
+mod motif;
+mod players;
 
 use crate::dsp::bloco::{SEATS, SECTIONS};
+use crate::dsp::notes::{KEYS, note_name};
+use crate::dsp::roda::{CUES, Cue, RHYTHMS};
 use crate::params::BlocoParamsParamId as P;
 use crate::params::{BlocoParams, SECTION_IDS, load_f32};
 use crate::presets::{self, Preset};
-use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
+use egui::{Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use truce::prelude::*;
@@ -28,82 +29,115 @@ use truce_egui::EguiEditor;
 
 pub const MIN_W: u32 = 480;
 pub const MIN_H: u32 = 380;
-const FONT: &[u8] = include_bytes!("../assets/font/BarlowSemiCondensed-Medium.ttf");
+const SIZE: (u32, u32) = (1120, 700);
 /// Smallest type size in points.
 const MIN_TEXT: f32 = 11.0;
 
 type Ctx = PluginContext<BlocoParams>;
 
 pub fn editor(params: Arc<BlocoParams>) -> Box<dyn Editor> {
-    let g = Geo::wide();
-    Box::new(EguiEditor::with_ui(params, (g.w as u32, g.h as u32), BlocoUi::default()).with_font(FONT).resizable(true).maximizable(true).min_size((MIN_W, MIN_H)))
+    Box::new(EguiEditor::with_ui(params, SIZE, BlocoUi::default()).resizable(true).maximizable(true).min_size((MIN_W, MIN_H)))
+}
+
+/// The two typefaces, and none of egui's own.
+fn typefaces() -> egui::FontDefinitions {
+    let mut f = egui::FontDefinitions::empty();
+    f.font_data.insert("text".into(), Arc::new(egui::FontData::from_static(include_bytes!("../assets/font/SpaceGrotesk-Medium.ttf"))));
+    f.font_data.insert("name".into(), Arc::new(egui::FontData::from_static(include_bytes!("../assets/font/Syne-ExtraBold.ttf"))));
+    for (family, faces) in [(FontFamily::Proportional, ["text", "name"]), (FontFamily::Monospace, ["text", "name"]), (names(), ["name", "text"])] {
+        f.families.insert(family, faces.map(String::from).to_vec());
+    }
+    f
+}
+
+fn names() -> FontFamily {
+    FontFamily::Name("name".into())
 }
 
 // ---------------------------------------------------------------------------
-// Colour: one page in three lights
+// Colour: three lights, all of them flat
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy)]
 struct Page {
-    bg: Color32,
+    /// The stage, the paper flower on it, its lit petals, and what stands in
+    /// the way of the light.
+    stage: Color32,
+    motif: Color32,
+    lit: Color32,
+    shade: Color32,
+    /// Type on the stage.
+    text: Color32,
+    /// The bar along the top, and type on it.
+    bar: Color32,
+    bar_text: Color32,
+    /// The panel, holes in it, and type on it.
     panel: Color32,
     well: Color32,
-    line: Color32,
     ink: Color32,
-    dim: Color32,
-    ground: Color32,
-    /// Drum heads and white cotton.
-    head: Color32,
-    /// How much of a section's colour goes into the filled part of a bar.
-    fill: f32,
-    hue: [Color32; SECTIONS],
-    dark: bool,
+    soft: Color32,
+    accent: Color32,
+    /// Type on the accent.
+    on_accent: Color32,
+    /// The ink the players are drawn in.
+    limb: Color32,
+    /// The two colours of everybody, low drums first.
+    coat: [(Color32, Color32); SECTIONS],
+}
+
+impl Page {
+    /// The colour of a section's controls: of its two, one that shows on
+    /// paper.
+    fn hue(&self, s: usize) -> Color32 {
+        let (a, b) = self.coat[s];
+        if a == CREAM { b } else { a }
+    }
 }
 
 const fn rgb(c: u32) -> Color32 {
     Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
 
-const PAPER: Page = Page {
-    bg: rgb(0xEDE4D3),
-    panel: rgb(0xE4D9C4),
-    well: rgb(0xD9CCB4),
-    line: rgb(0xBDAE93),
-    ink: rgb(0x221D19),
-    dim: rgb(0x685D4F),
-    ground: rgb(0xCBBB9E),
-    head: rgb(0xF8F2E4),
-    fill: 0.60,
-    hue: [rgb(0xB23A2E), rgb(0xD0672F), rgb(0xDCA62B), rgb(0x92A03A), rgb(0x46905A), rgb(0x34918F), rgb(0x5677AB), rgb(0x935A88)],
-    dark: false,
-};
-const LAMP: Page = Page {
-    bg: rgb(0x2A211B),
-    panel: rgb(0x342922),
-    well: rgb(0x201914),
-    line: rgb(0x57473A),
-    ink: rgb(0xF3E7D2),
-    dim: rgb(0xB9A78F),
-    ground: rgb(0x43362C),
-    head: rgb(0xEEDDBF),
-    fill: 0.58,
-    hue: [rgb(0xC4473A), rgb(0xD0703A), rgb(0xD9A53A), rgb(0x9AA647), rgb(0x559B66), rgb(0x459C9A), rgb(0x6885B8), rgb(0xA26995)],
-    dark: true,
-};
-const NIGHT: Page = Page {
-    bg: rgb(0x11131A),
-    panel: rgb(0x1A1D26),
-    well: rgb(0x0B0D12),
-    line: rgb(0x373C4A),
-    ink: rgb(0xE9E5DB),
-    dim: rgb(0x9FA3B0),
-    ground: rgb(0x232733),
-    head: rgb(0xDDD8CB),
-    fill: 0.56,
-    hue: [rgb(0xC2493F), rgb(0xCC7140), rgb(0xD2A342), rgb(0x95A24C), rgb(0x52986A), rgb(0x43999B), rgb(0x6685BE), rgb(0xA0699A)],
-    dark: true,
-};
-const PAGES: [Page; 3] = [PAPER, LAMP, NIGHT];
+const PINK: Color32 = rgb(0xFF70C1);
+const ORANGE: Color32 = rgb(0xFFA300);
+const LIME: Color32 = rgb(0xE5FB53);
+const GREEN: Color32 = rgb(0x32E867);
+const MINT: Color32 = rgb(0x97E6D0);
+const SKY: Color32 = rgb(0xA1D9FF);
+const CREAM: Color32 = rgb(0xF9EBD6);
+const RED: Color32 = rgb(0xE8443F);
+const LILAC: Color32 = rgb(0xA889F3);
+const COBALT: Color32 = rgb(0x4365D9);
+const PAPER: Color32 = rgb(0xDCDDDD);
+const FOREST: Color32 = rgb(0x354039);
+const NIGHT: Color32 = rgb(0x10302B);
+
+const COATS: [(Color32, Color32); SECTIONS] = [(RED, CREAM), (ORANGE, SKY), (LIME, PINK), (GREEN, CREAM), (PINK, LIME), (SKY, ORANGE), (CREAM, RED), (MINT, PINK), (LIME, SKY), (ORANGE, MINT)];
+
+const PAGES: [Page; 3] = [
+    // Day.
+    Page { stage: COBALT, motif: rgb(0x8C7CEB), lit: PAPER, shade: rgb(0x3652B4), text: PAPER, bar: FOREST, bar_text: CREAM, panel: PAPER, well: rgb(0xC6C9C8), ink: NIGHT, soft: rgb(0x5B6963), accent: LIME, on_accent: NIGHT, limb: NIGHT, coat: COATS },
+    // Dusk.
+    Page { stage: LILAC, motif: rgb(0x7A78E6), lit: CREAM, shade: rgb(0x8E72D8), text: NIGHT, bar: COBALT, bar_text: PAPER, panel: FOREST, well: rgb(0x27312B), ink: CREAM, soft: rgb(0xA9B3AC), accent: LIME, on_accent: NIGHT, limb: NIGHT, coat: COATS },
+    // Night.
+    Page {
+        stage: rgb(0x12332D),
+        motif: rgb(0x23574C),
+        lit: MINT,
+        shade: rgb(0x0C2520),
+        text: PAPER,
+        bar: rgb(0x0A1D19),
+        bar_text: PAPER,
+        panel: rgb(0x0A1D19),
+        well: rgb(0x1B3B34),
+        ink: PAPER,
+        soft: rgb(0x8FA59D),
+        accent: GREEN,
+        on_accent: rgb(0x0A1D19),
+        limb: PAPER,
+        coat: COATS,
+    },
+];
 
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);
@@ -111,233 +145,247 @@ fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))
 }
 
-fn alpha(c: Color32, a: f32) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0) as u8)
-}
-
-fn hash(i: u32) -> f32 {
-    let mut x = i.wrapping_mul(0x9E37_79B1) ^ 0x5bd1_e995;
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x85EB_CA77);
-    x ^= x >> 13;
-    (x & 0xFFFF) as f32 / 65535.0
-}
-
 // ---------------------------------------------------------------------------
 // Where everything is
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Shape {
+enum Form {
     Wide,
     Tall,
     /// A strip along the bottom of a host.
-    Low,
-    Small,
-    /// A phone upright, or a window as narrow as one.
-    Slim,
+    Strip,
 }
 
-impl Shape {
-    /// Shows the controls of one section at a time.
-    fn single(self) -> bool {
-        matches!(self, Self::Small | Self::Slim)
-    }
-}
+/// Players, Level, Side, Tune, Ring, Attack.
+const OWN: usize = 6;
+/// Room, Distance, Loose, Glue, Output.
+const SHARED: usize = 5;
 
-const CONTROLS: usize = 7;
-const SHARED: usize = 8;
-
-/// One plan, in its own units.
-#[derive(Clone, Copy)]
-struct Geo {
-    shape: Shape,
-    w: f32,
-    h: f32,
-    name: Rect,
+#[derive(Clone, Copy, Debug)]
+struct Plan {
+    all: Rect,
+    form: Form,
+    /// Little room: whoever is chosen is a head with a name under it, like
+    /// any other control.
+    small: bool,
+    /// Points to a unit of the drawing.
+    u: f32,
+    /// Radius of a control.
+    disc: f32,
+    bar: Rect,
+    logo: Rect,
     preset: Rect,
-    /// Keys, page, silence.
+    /// Tempo, light, silence.
     tools: [Rect; 3],
-    street: Rect,
-    /// Each section's stretch of street.
-    stage: [Rect; SECTIONS],
-    /// Where the leader stands, if there is room.
-    leader: Option<Rect>,
-    chip: [Rect; SECTIONS],
-    /// Every section's controls; in `Small` they all lie in one place and
-    /// only the chosen section's are there.
-    cell: [[Rect; CONTROLS]; SECTIONS],
-    /// Names of the controls: beside the rows or over the columns.
-    title: [(Pos2, Align2); CONTROLS],
+    stage: Rect,
+    panel: Rect,
+    pads: Rect,
+    rows: usize,
+    who: Rect,
+    own: [Rect; OWN],
     place: Rect,
-    /// Place as two rows of two, or one of four.
-    place_rows: usize,
     shared: [Rect; SHARED],
-    meter: Rect,
-    hint: Option<Rect>,
+    /// Width of a player at scale 1.
+    figure: f32,
+    /// Five rows of two rather than three rows of whoever fits.
+    deep: bool,
 }
 
 fn at(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::from_min_size(pos2(x, y), vec2(w, h))
 }
 
-const NOWHERE: Rect = Rect::NOTHING;
-
-impl Geo {
-    fn wide() -> Self {
-        let (w, h) = (1180.0, 752.0);
-        let street = at(14.0, 52.0, 936.0, 346.0);
-        let (x0, pitch, cw) = (86.0, 108.0, 104.0);
-        let mut g = Self { shape: Shape::Wide, w, h, name: at(16.0, 9.0, 220.0, 34.0), preset: at(300.0, 10.0, 420.0, 32.0), tools: [at(962.0, 10.0, 64.0, 32.0), at(1032.0, 10.0, 62.0, 32.0), at(1100.0, 10.0, 66.0, 32.0)], street, stage: [NOWHERE; SECTIONS], leader: Some(at(16.0, 214.0, 68.0, 180.0)), chip: [NOWHERE; SECTIONS], cell: [[NOWHERE; CONTROLS]; SECTIONS], title: [(Pos2::ZERO, Align2::RIGHT_CENTER); CONTROLS], place: at(962.0, 52.0, 204.0, 72.0), place_rows: 2, shared: [NOWHERE; SHARED], meter: at(962.0, 644.0, 204.0, 10.0), hint: Some(at(962.0, 664.0, 204.0, 74.0)) };
-        for s in 0..SECTIONS {
-            let x = x0 + pitch * s as f32;
-            g.stage[s] = at(x, street.top() + 6.0, cw, street.height() - 12.0);
-            g.chip[s] = at(x, 406.0, cw, 32.0);
-            for c in 0..CONTROLS {
-                g.cell[s][c] = at(x, 444.0 + 42.3 * c as f32, cw, 38.0);
-            }
-        }
-        for c in 0..CONTROLS {
-            g.title[c].0 = pos2(x0 - 10.0, g.cell[0][c].center().y);
-        }
-        for k in 0..SHARED {
-            g.shared[k] = at(962.0, 132.0 + 63.4 * k as f32, 204.0, 58.0);
-        }
-        g
-    }
-
-    fn tall() -> Self {
-        let (w, h) = (760.0, 1136.0);
-        let street = at(12.0, 96.0, 736.0, 388.0);
-        let mut g = Self { shape: Shape::Tall, w, h, name: at(14.0, 9.0, 220.0, 34.0), preset: at(12.0, 52.0, 736.0, 36.0), tools: [at(534.0, 10.0, 68.0, 34.0), at(608.0, 10.0, 66.0, 34.0), at(680.0, 10.0, 68.0, 34.0)], street, stage: [NOWHERE; SECTIONS], leader: None, chip: [NOWHERE; SECTIONS], cell: [[NOWHERE; CONTROLS]; SECTIONS], title: [(Pos2::ZERO, Align2::CENTER_BOTTOM); CONTROLS], place: at(12.0, 922.0, 736.0, 42.0), place_rows: 1, shared: [NOWHERE; SHARED], meter: at(12.0, 1082.0, 736.0, 10.0), hint: Some(at(12.0, 1100.0, 736.0, 28.0)) };
-        for s in 0..SECTIONS {
-            let (col, row) = (s % 4, s / 4);
-            g.stage[s] = at(street.left() + 6.0 + 182.0 * col as f32, street.top() + 6.0 + 190.0 * row as f32, 178.0, 186.0);
-            let y = 512.0 + 50.0 * s as f32;
-            g.chip[s] = at(12.0, y, 112.0, 46.0);
-            for c in 0..CONTROLS {
-                g.cell[s][c] = at(130.0 + 88.6 * c as f32, y, 85.0, 46.0);
-            }
-        }
-        for c in 0..CONTROLS {
-            g.title[c].0 = pos2(g.cell[0][c].center().x, 508.0);
-        }
-        for k in 0..SHARED {
-            g.shared[k] = at(12.0 + 184.8 * (k % 4) as f32, 972.0 + 54.0 * (k / 4) as f32, 181.0, 50.0);
-        }
-        g
-    }
-
-    fn low() -> Self {
-        let (w, h) = (1400.0, 420.0);
-        let street = at(10.0, 46.0, 500.0, 366.0);
-        let mut g = Self { shape: Shape::Low, w, h, name: at(10.0, 7.0, 146.0, 33.0), preset: at(166.0, 8.0, 344.0, 32.0), tools: [at(1196.0, 8.0, 60.0, 30.0), at(1260.0, 8.0, 62.0, 30.0), at(1326.0, 8.0, 64.0, 30.0)], street, stage: [NOWHERE; SECTIONS], leader: None, chip: [NOWHERE; SECTIONS], cell: [[NOWHERE; CONTROLS]; SECTIONS], title: [(Pos2::ZERO, Align2::RIGHT_CENTER); CONTROLS], place: at(1196.0, 44.0, 194.0, 62.0), place_rows: 2, shared: [NOWHERE; SHARED], meter: at(1196.0, 405.0, 194.0, 7.0), hint: None };
-        for s in 0..SECTIONS {
-            let (col, row) = (s % 4, s / 4);
-            g.stage[s] = at(street.left() + 5.0 + 123.0 * col as f32, street.top() + 5.0 + 179.0 * row as f32, 121.0, 177.0);
-            let x = 580.0 + 76.4 * s as f32;
-            g.chip[s] = at(x, 8.0, 73.0, 30.0);
-            for c in 0..CONTROLS {
-                g.cell[s][c] = at(x, 44.0 + 52.7 * c as f32, 73.0, 48.6);
-            }
-        }
-        for c in 0..CONTROLS {
-            g.title[c].0 = pos2(572.0, g.cell[0][c].center().y);
-        }
-        for k in 0..SHARED {
-            g.shared[k] = at(1196.0, 111.0 + 36.6 * k as f32, 194.0, 33.0);
-        }
-        g
-    }
-
-    fn small() -> Self {
-        let (w, h) = (600.0, 474.0);
-        let street = at(8.0, 42.0, 584.0, 156.0);
-        let mut g = Self { shape: Shape::Small, w, h, name: at(10.0, 5.0, 124.0, 32.0), preset: at(142.0, 5.0, 262.0, 32.0), tools: [at(410.0, 5.0, 58.0, 32.0), at(472.0, 5.0, 56.0, 32.0), at(532.0, 5.0, 60.0, 32.0)], street, stage: [NOWHERE; SECTIONS], leader: None, chip: [NOWHERE; SECTIONS], cell: [[NOWHERE; CONTROLS]; SECTIONS], title: [(Pos2::ZERO, Align2::LEFT_CENTER); CONTROLS], place: at(8.0, 346.0, 584.0, 36.0), place_rows: 1, shared: [NOWHERE; SHARED], meter: at(8.0, 466.0, 584.0, 5.0), hint: None };
-        for s in 0..SECTIONS {
-            let x = 8.0 + 73.2 * s as f32;
-            g.stage[s] = at(x, street.top() + 3.0, 71.0, street.height() - 6.0);
-            g.chip[s] = at(x, 203.0, 71.0, 34.0);
-            for c in 0..CONTROLS {
-                // Four and three.
-                let (col, row) = if c < 4 { (c, 0) } else { (c - 4, 1) };
-                let cw = if row == 0 { 143.2 } else { 192.0 };
-                g.cell[s][c] = at(8.0 + (cw + 3.7) * col as f32, 243.0 + 50.0 * row as f32, cw, 46.5);
-            }
-        }
-        for k in 0..SHARED {
-            g.shared[k] = at(8.0 + 146.9 * (k % 4) as f32, 386.0 + 39.5 * (k / 4) as f32, 143.2, 36.0);
-        }
-        g
-    }
-
-    fn slim() -> Self {
-        let (w, h) = (480.0, 900.0);
-        let street = at(8.0, 84.0, 464.0, 306.0);
-        let mut g = Self { shape: Shape::Slim, w, h, name: at(10.0, 6.0, 170.0, 32.0), preset: at(8.0, 44.0, 464.0, 34.0), tools: [at(268.0, 6.0, 64.0, 32.0), at(336.0, 6.0, 64.0, 32.0), at(404.0, 6.0, 68.0, 32.0)], street, stage: [NOWHERE; SECTIONS], leader: None, chip: [NOWHERE; SECTIONS], cell: [[NOWHERE; CONTROLS]; SECTIONS], title: [(Pos2::ZERO, Align2::LEFT_CENTER); CONTROLS], place: at(8.0, 662.0, 464.0, 38.0), place_rows: 1, shared: [NOWHERE; SHARED], meter: at(8.0, 868.0, 464.0, 6.0), hint: Some(at(8.0, 877.0, 464.0, 20.0)) };
-        for s in 0..SECTIONS {
-            let (col, row) = (s % 4, s / 4);
-            g.stage[s] = at(street.left() + 3.0 + 115.0 * col as f32, street.top() + 4.0 + 150.0 * row as f32, 113.0, 148.0);
-            g.chip[s] = at(8.0 + 116.7 * col as f32, 396.0 + 38.0 * row as f32, 113.5, 34.0);
-            for c in 0..CONTROLS {
-                g.cell[s][c] = if c == 0 { at(8.0, 478.0, 464.0, 44.0) } else { at(8.0 + 233.5 * ((c - 1) % 2) as f32, 526.0 + 44.0 * ((c - 1) / 2) as f32, 230.5, 40.0) };
-            }
-        }
-        for k in 0..SHARED {
-            g.shared[k] = at(8.0 + 233.5 * (k % 2) as f32, 704.0 + 41.0 * (k / 2) as f32, 230.5, 37.5);
-        }
-        g
-    }
+/// Cells side by side.
+fn cells<const N: usize>(r: Rect) -> [Rect; N] {
+    let w = r.width() / N as f32;
+    std::array::from_fn(|i| at(r.left() + w * i as f32, r.top(), w, r.height()))
 }
 
-#[derive(Clone, Copy)]
-struct View {
-    rect: Rect,
-    g: Geo,
-    origin: Pos2,
-    scale: f32,
-}
-
-impl View {
-    fn new(rect: Rect) -> Self {
-        let fit = |g: &Geo| ((rect.width() - 4.0) / g.w).min((rect.height() - 4.0) / g.h).max(0.05);
-        // The one that draws largest; a later one has to win by 4 %, so that
-        // nothing flickers near a tie.
-        let largest = |all: &[Geo]| all.iter().skip(1).fold(all[0], |a, b| if fit(b) > fit(&a) * 1.04 { *b } else { a });
-        let mut g = largest(&[Geo::wide(), Geo::tall(), Geo::low()]);
-        // None of the full ones can be read: one section at a time.
-        if fit(&g) < 0.66 {
-            g = largest(&[Geo::small(), Geo::slim()]);
+impl Plan {
+    fn new(all: Rect) -> Self {
+        let (w, h) = (all.width(), all.height());
+        let form = if h > 1.08 * w {
+            Form::Tall
+        } else if w > 2.3 * h {
+            Form::Strip
+        } else {
+            Form::Wide
+        };
+        let u = match form {
+            Form::Wide => (w / 1120.0).min(h / 700.0),
+            Form::Tall => (w / 640.0).min(h / 1080.0),
+            Form::Strip => (w / 1400.0).min(h / 420.0),
         }
-        Self::of(rect, g, fit(&g))
+        .clamp(0.4, 2.6);
+        let small = form == Form::Wide && w < 760.0;
+        let disc = (if small { 32.0 * u } else { 26.0 * u }).max(13.0);
+        // A disc, the ring round it and its name.
+        let cell = 2.4 * disc + (17.0 * u).max(14.0) + (5.0 * u).max(4.5);
+        let pad = (46.0 * u).max(22.0);
+        let gap = 8.0 * u;
+        let (l, t, r, b) = (all.left(), all.top(), all.right(), all.bottom());
+        let blank = Self {
+            all,
+            form,
+            small,
+            u,
+            disc,
+            bar: Rect::NOTHING,
+            logo: Rect::NOTHING,
+            preset: Rect::NOTHING,
+            tools: [Rect::NOTHING; 3],
+            stage: Rect::NOTHING,
+            panel: Rect::NOTHING,
+            pads: Rect::NOTHING,
+            rows: 1,
+            who: Rect::NOTHING,
+            own: [Rect::NOTHING; OWN],
+            place: Rect::NOTHING,
+            shared: [Rect::NOTHING; SHARED],
+            figure: 0.0,
+            deep: false,
+        };
+        match form {
+            Form::Wide => {
+                let m = 22.0 * u;
+                let rows = if small { 2 } else { 1 };
+                let pads = rows as f32 * (pad + gap) - gap;
+                let dials = if small { 2.0 * cell } else { cell };
+                let bar = at(l, t, w, (56.0 * u).max(26.0));
+                let panel = Rect::from_min_max(pos2(l, b - (14.0 * u + pads + 13.0 * u + dials + 8.0 * u)), pos2(r, b));
+                let pads = at(l + m, panel.top() + 14.0 * u, w - 2.0 * m, pads);
+                let row = at(l + m, pads.bottom() + 13.0 * u, w - 2.0 * m, cell);
+                let (who, own, shared) = if small {
+                    let [who, own @ ..] = cells::<7>(row);
+                    (who, own, row.translate(vec2(0.0, cell)))
+                } else {
+                    let who = at(row.left(), row.top(), row.width() * 0.165, row.height());
+                    let gap = 0.03 * row.width();
+                    let cw = (row.right() - who.right() - gap) / 12.0;
+                    (who, cells(at(who.right(), row.top(), 6.0 * cw, cell)), at(row.right() - 6.0 * cw, row.top(), 6.0 * cw, cell))
+                };
+                let [place, shared @ ..] = cells::<6>(shared);
+                let preset = Rect::from_center_size(bar.center(), vec2((400.0 * u).max(190.0).min(0.40 * w), bar.height()));
+                Self {
+                    bar,
+                    logo: at(l + m, t, (232.0 * u).max(128.0).min(preset.left() - l - m), bar.height()),
+                    preset,
+                    tools: Self::tools(bar, u, m),
+                    stage: Rect::from_min_max(bar.left_bottom(), panel.right_top()),
+                    panel,
+                    pads,
+                    rows,
+                    who,
+                    own,
+                    place,
+                    shared,
+                    ..blank
+                }
+            }
+            Form::Tall => {
+                let m = 18.0 * u;
+                let bar = at(l, t, w, 104.0 * u);
+                let top = at(l, t, w, 54.0 * u);
+                let (pads, name) = (2.0 * pad + gap, 30.0 * u);
+                let panel = Rect::from_min_max(pos2(l, b - (14.0 * u + pads + 12.0 * u + name + 6.0 * u + 2.0 * cell + 10.0 * u)), pos2(r, b));
+                let pads = at(l + m, panel.top() + 14.0 * u, w - 2.0 * m, pads);
+                let who = at(l + m, pads.bottom() + 12.0 * u, w - 2.0 * m, name);
+                let own = at(l + m, who.bottom() + 6.0 * u, w - 2.0 * m, cell);
+                let [place, shared @ ..] = cells::<6>(own.translate(vec2(0.0, cell)));
+                Self {
+                    bar,
+                    logo: at(l + m, t, (232.0 * u).max(128.0), top.height() - 5.0 * u),
+                    preset: at(l + m, top.bottom() - 4.0 * u, w - 2.0 * m, 50.0 * u),
+                    tools: Self::tools(top, u, m),
+                    stage: Rect::from_min_max(bar.left_bottom(), panel.right_top()),
+                    panel,
+                    pads,
+                    rows: 2,
+                    who,
+                    own: cells(own),
+                    place,
+                    shared,
+                    ..blank
+                }
+            }
+            Form::Strip => {
+                let split = l + w * 0.46;
+                let m = 16.0 * u;
+                let bar = at(l, t, w, 46.0 * u);
+                let panel = Rect::from_min_max(pos2(split, bar.bottom()), all.max);
+                let pads = at(split + m, panel.top() + 14.0 * u, panel.width() - 2.0 * m, 2.0 * pad + gap);
+                let free = (b - pads.bottom() - 2.0 * cell).max(0.0) / 3.0;
+                let row = at(split + m, pads.bottom() + free, panel.width() - 2.0 * m, cell);
+                let who = at(row.left(), row.top(), row.width() * 0.25, cell);
+                let own = Rect::from_min_max(pos2(who.right(), row.top()), row.max);
+                let [place, shared @ ..] = cells::<6>(own.translate(vec2(0.0, cell + free)));
+                let preset = Rect::from_center_size(bar.center(), vec2(420.0 * u, bar.height()));
+                Self { bar, logo: at(l + m, t, 232.0 * u, bar.height()), preset, tools: Self::tools(bar, u, m), stage: Rect::from_min_max(bar.left_bottom(), pos2(split, b)), panel, pads, rows: 2, who, own: cells(own), place, shared, ..blank }
+            }
+        }
+        .fitted()
     }
 
-    fn of(rect: Rect, g: Geo, scale: f32) -> Self {
-        Self { rect, g, origin: rect.center() - vec2(g.w, g.h) * (0.5 * scale), scale }
+    fn tools(bar: Rect, u: f32, m: f32) -> [Rect; 3] {
+        let y = bar.center().y;
+        let mut x = bar.right() - m;
+        let mut out = [Rect::NOTHING; 3];
+        for (i, w) in [(2, (30.0 * u).max(18.0)), (1, (30.0 * u).max(18.0)), (0, (104.0 * u).max(62.0))] {
+            out[i] = Rect::from_center_size(pos2(x - 0.5 * w, y), vec2(w, (34.0 * u).max(20.0)));
+            x -= w + 8.0 * u;
+        }
+        out
     }
 
-    fn p(&self, p: Pos2) -> Pos2 {
-        self.origin + p.to_vec2() * self.scale
+    fn fitted(mut self) -> Self {
+        let (w, h) = (self.stage.width(), self.stage.height());
+        self.deep = w < 1.45 * h;
+        self.figure = if self.deep { (0.245 * w).min(0.250 * h) } else { (0.148 * w).min(0.345 * h) };
+        self
     }
 
-    fn r(&self, r: Rect) -> Rect {
-        Rect::from_min_max(self.p(r.min), self.p(r.max))
+    /// Where the middle of a section stands: across by its Side, back or
+    /// front by habit.
+    fn stand(&self, s: usize, side: f32) -> Pos2 {
+        let y = if self.deep { [0.300, 0.300, 0.605, 0.455, 0.775, 0.455, 0.605, 0.765, 0.150, 0.150] } else { [0.265, 0.265, 0.555, 0.590, 0.690, 0.590, 0.555, 0.680, 0.250, 0.250] }[s];
+        // With his name above the line at the foot of the stage.
+        let foot = self.stage.height() - (30.0 * self.u).max(19.0) - 0.62 * self.figure - (13.0 * self.u).max(9.0);
+        let x = (side / 0.80).clamp(-1.0, 1.0);
+        pos2(self.stage.center().x + x.signum() * x.abs().powf(self.bend()) * self.reach(), self.stage.top() + (y * self.stage.height()).min(foot))
     }
 
-    fn s(&self, x: f32) -> f32 {
-        x * self.scale
+    /// The Side of somebody standing there.
+    fn side_at(&self, x: f32) -> f32 {
+        let x = ((x - self.stage.center().x) / self.reach()).clamp(-1.0, 1.0);
+        0.80 * x.signum() * x.abs().powf(1.0 / self.bend())
+    }
+
+    fn reach(&self) -> f32 {
+        0.5 * self.stage.width() - 0.46 * self.figure
+    }
+
+    /// On a narrow stage those in the middle make room for one another.
+    fn bend(&self) -> f32 {
+        if self.deep { 0.72 } else { 1.0 }
+    }
+
+    /// The middle of a control, and where its name goes.
+    fn dial(&self, r: Rect) -> (Pos2, Pos2) {
+        let c = pos2(r.center().x, r.top() + 1.2 * self.disc);
+        (c, c + vec2(0.0, self.disc + (8.0 * self.u).max(5.0)))
     }
 
     fn font(&self, size: f32) -> FontId {
-        FontId::proportional((size * self.scale).max(MIN_TEXT))
+        FontId::proportional((size * self.u).max(MIN_TEXT))
+    }
+
+    fn name(&self, size: f32) -> FontId {
+        FontId::new((size * self.u).max(MIN_TEXT), names())
     }
 
     fn round(&self, r: f32) -> CornerRadius {
-        CornerRadius::same((r * self.scale).clamp(1.0, 20.0) as u8)
-    }
-
-    fn line(&self, w: f32, c: Color32) -> Stroke {
-        Stroke::new((w * self.scale).max(0.7), c)
+        CornerRadius::same((r * self.u).clamp(1.0, 40.0) as u8)
     }
 }
 
@@ -351,50 +399,59 @@ fn text(pt: &egui::Painter, at: Pos2, align: Align2, s: &str, font: FontId, col:
     r
 }
 
+/// A part of a disc, clockwise from the top; negative goes the other way.
+fn pie(pt: &egui::Painter, c: Pos2, r: f32, share: f32, col: Color32, back: Color32) {
+    use std::f32::consts::TAU;
+    let sector = |from: f32, to: f32, col| {
+        let n = ((to - from).abs() * 40.0).ceil().max(2.0) as usize;
+        let mut v = vec![c];
+        v.extend((0..=n).map(|i| {
+            let a = TAU * (from + (to - from) * i as f32 / n as f32 - 0.25);
+            c + vec2(a.cos(), a.sin()) * r
+        }));
+        pt.add(Shape::convex_polygon(v, col, Stroke::NONE));
+    };
+    let x = share.clamp(-1.0, 1.0);
+    if x.abs() > 0.997 {
+        pt.circle_filled(c, r, col);
+    } else if x.abs() > 0.5 {
+        // Past half, what is left is the simpler shape.
+        pt.circle_filled(c, r, col);
+        sector(x, x.signum(), back);
+    } else if x.abs() > 0.002 {
+        sector(0.0, x, col);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // What the editor remembers
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Card {
-    Presets,
-    Keys,
-}
-
-/// What the picture knows of one drum.
-#[derive(Clone, Copy)]
-struct Seen {
-    energy: f32,
-    /// When it was last struck, on the editor's clock, and with which hand.
-    at: f32,
-    left: bool,
-}
-
-impl Default for Seen {
-    fn default() -> Self {
-        Self { energy: 0.0, at: -100.0, left: false }
-    }
-}
-
 struct BlocoUi {
-    seen: [[Seen; SEATS]; SECTIONS],
-    /// The section whose controls `Small` shows.
+    dressed: bool,
+    /// Whose controls are out.
     chosen: usize,
-    card: Option<Card>,
+    /// The presets are open.
+    open: bool,
     infos: Vec<ParamInfo>,
+    /// Energy last seen in each section, and what the figure makes of it.
+    last: [f32; SECTIONS],
+    pose: [players::Pose; SECTIONS],
+    pulse: f32,
     /// Set by whatever is under the pointer, shown on the next frame.
-    hint: Option<(String, Color32)>,
-    ground: Option<(art::GroundKey, Arc<egui::Mesh>)>,
+    hint: Option<String>,
     epoch: Option<f64>,
+    before: f64,
 }
 
 impl Default for BlocoUi {
     fn default() -> Self {
-        Self { seen: [[Seen::default(); SEATS]; SECTIONS], chosen: 4, card: None, infos: Vec::new(), hint: None, ground: None, epoch: None }
+        let still = players::Pose { hand: 1.0, ..Default::default() };
+        Self { dressed: false, chosen: 4, open: false, infos: Vec::new(), last: [0.0; SECTIONS], pose: [still; SECTIONS], pulse: 0.0, hint: None, epoch: None, before: 0.0 }
     }
 }
 
-/// Opens a card for a screenshot: 1 presets, 2 keys.
+/// For screenshots: 1 opens the presets, 10 and up choose a section.
 #[cfg(test)]
 pub(crate) static TEST_CARD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -405,45 +462,88 @@ fn glow(energy: f32) -> f32 {
 
 impl truce_egui::EditorUi<BlocoParams> for BlocoUi {
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &Ctx) {
-        if self.infos.is_empty() {
+        let pg = PAGES[ctx.params().page.load().min(2) as usize];
+        let all = ui.available_rect_before_wrap();
+        ui.painter().rect_filled(all, CornerRadius::ZERO, pg.stage);
+        if !self.dressed {
+            // New type is there from the next pass on.
+            self.dressed = true;
             self.infos = ctx.params().param_infos();
+            ui.ctx().set_fonts(typefaces());
+            ui.ctx().request_discard("typefaces");
+            ui.ctx().request_repaint();
+            return;
         }
         let now = ui.input(|i| i.time);
-        let time = (now - *self.epoch.get_or_insert(now)) as f32;
-        let pg = PAGES[ctx.params().page.load().min(2) as usize];
-        let v = View::new(ui.available_rect_before_wrap());
-        ui.painter().rect_filled(v.rect, CornerRadius::ZERO, pg.bg);
-        let hint = self.hint.take();
-        header(ui, ctx, self, v, &pg);
-        art::street(ui, ctx, self, v, &pg, time);
-        sections(ui, ctx, self, v, &pg);
-        shared(ui, ctx, self, v, &pg);
-        let hint = hint.unwrap_or_else(|| match self.current(ctx) {
-            Some(i) => (format!("{}. {}", presets::library()[i].name, presets::library()[i].comment), pg.dim),
-            None => ("Edited. Nobody has a name for this one yet.".into(), pg.dim),
-        });
-        hint_line(ui, v, &pg, &hint);
+        let time = now - *self.epoch.get_or_insert(now);
+        let plan = Plan::new(all);
         #[cfg(test)]
         match TEST_CARD.load(Ordering::Relaxed) {
-            1 => self.card = Some(Card::Presets),
-            2 => self.card = Some(Card::Keys),
-            _ => {}
+            0 => {}
+            1 => self.open = true,
+            s => self.chosen = s as usize - 10,
         }
-        match self.card {
-            Some(Card::Presets) => cards::presets(ui, ctx, self, v, &pg),
-            Some(Card::Keys) => cards::keys(ui, ctx, self, v, &pg),
-            None => {}
+        let moving = self.watch(ctx, time);
+        self.stage(ui, ctx, &plan, &pg);
+        self.panel(ui, ctx, &plan, &pg);
+        self.bar(ui, ctx, &plan, &pg);
+        if self.open {
+            card::presets(ui, ctx, self, &plan, &pg);
         }
-        let busy = self.seen.iter().flatten().any(|s| s.energy > 1e-7);
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(if busy { 16 } else { 33 }));
+        // Still water: look up now and then in case somebody plays.
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(if moving { 16 } else { 50 }));
     }
 
     fn state_changed(&mut self, _ctx: &Ctx) {
-        self.card = None;
+        self.open = false;
     }
 }
 
 impl BlocoUi {
+    /// See what the drums are doing and move everybody accordingly. True if
+    /// anything on the stage moves.
+    fn watch(&mut self, ctx: &Ctx, time: f64) -> bool {
+        let ui = &ctx.params().ui;
+        let dt = (time - self.before).clamp(0.0, 0.1) as f32;
+        self.before = time;
+        let step = ui.step.load(Ordering::Relaxed);
+        let playing = step > 0;
+        let bpm = load_f32(&ui.bpm);
+        let bells = Self::rhythm(ctx).is_none_or(|r| r.rings());
+        let fade = (-dt / 0.096).exp();
+        let mut moving = playing;
+        self.pulse *= (-dt / 0.13).exp();
+        for s in 0..SECTIONS {
+            let e = (0..SEATS).map(|i| load_f32(&ui.swing[s][i])).fold(0.0f32, f32::max);
+            let p = &mut self.pose[s];
+            p.energy *= fade;
+            if e > self.last[s] * 1.30 + 1e-10 && glow(e) > 0.12 {
+                p.energy = (p.energy + 0.35 + 0.95 * glow(e)).min(1.35);
+                p.hand = -p.hand;
+                if s < 2 {
+                    self.pulse = 1.0;
+                }
+            }
+            if p.energy < 0.004 {
+                p.energy = 0.0;
+            }
+            self.last[s] = e;
+            // They walk in place while the group plays.
+            let beat = time as f32 * bpm / 60.0 * std::f32::consts::PI;
+            let (sway, bob) = if playing { ((beat + s as f32 * 0.52).sin() * 5.4, beat.sin().abs() * 4.0) } else { (p.sway * fade, 0.0) };
+            p.sway = if sway.abs() < 0.02 { 0.0 } else { sway };
+            p.bob = bob + p.energy * 6.8;
+            p.bells = bells;
+            moving |= p.energy > 0.0 || p.sway != 0.0;
+        }
+        moving || self.pulse > 0.01
+    }
+
+    fn rhythm(ctx: &Ctx) -> Option<&'static crate::dsp::roda::Rhythm> {
+        let n = (ctx.get_param(P::Rhythm) * RHYTHMS.len() as f32).round() as usize;
+        RHYTHMS.get(n.wrapping_sub(1))
+    }
+
     fn info(&self, id: P) -> Option<&ParamInfo> {
         let id: u32 = id.into();
         self.infos.iter().find(|i| i.id == id)
@@ -453,12 +553,17 @@ impl BlocoUi {
         self.info(id).map_or(0.5, |i| i.range.normalize(i.default_plain))
     }
 
+    fn plain(&self, ctx: &Ctx, id: P) -> f32 {
+        let x = f64::from(ctx.get_param(id));
+        self.info(id).map_or(0.0, |i| i.range.denormalize(x)) as f32
+    }
+
     fn preset_norm(&self, key: &str, plain: f64) -> Option<(P, f64)> {
         let id = crate::params::key_id(key)?;
         Some((id, self.info(id)?.range.normalize(plain)))
     }
 
-    fn load(&self, ctx: &Ctx, p: &Preset) {
+    fn load(&mut self, ctx: &Ctx, p: &Preset) {
         for (k, x) in &p.values {
             if let Some((id, n)) = self.preset_norm(k, *x)
                 && (f64::from(ctx.get_param(id)) - n).abs() > 1e-5
@@ -473,215 +578,543 @@ impl BlocoUi {
     fn current(&self, ctx: &Ctx) -> Option<usize> {
         presets::library().iter().position(|p| p.values.iter().all(|(k, x)| self.preset_norm(k, *x).is_none_or(|(id, n)| (f64::from(ctx.get_param(id)) - n).abs() < 2e-3)))
     }
-}
 
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // The stage
+    // -----------------------------------------------------------------------
 
-/// A flat button; true when pressed.
-fn button(ui: &mut egui::Ui, v: View, pg: &Page, r: Rect, id: &str, label: &str, on: bool) -> bool {
-    let rr = v.r(r);
-    let resp = ui.interact(rr, ui.id().with(id), Sense::click());
-    let pt = ui.painter();
-    pt.rect_filled(rr, v.round(5.0), if on { mix(pg.panel, pg.ink, 0.18) } else if resp.hovered() { mix(pg.panel, pg.ink, 0.08) } else { pg.panel });
-    text(pt, rr.center(), Align2::CENTER_CENTER, label, v.font(13.5), if on || resp.hovered() { pg.ink } else { pg.dim }, rr.width() - 6.0);
-    resp.clicked()
-}
-
-fn header(ui: &mut egui::Ui, ctx: &Ctx, me: &mut BlocoUi, v: View, pg: &Page) {
-    let g = v.g;
-    // The name, and a drum before it.
-    {
-        let r = v.r(g.name);
+    fn stage(&mut self, ui: &mut egui::Ui, ctx: &Ctx, plan: &Plan, pg: &Page) {
+        let st = plan.stage;
+        let shared = &ctx.params().ui;
+        let rhythm = Self::rhythm(ctx);
+        let step = shared.step.load(Ordering::Relaxed) as usize;
+        {
+            let pt = ui.painter().with_clip_rect(st);
+            let r = if plan.deep { (0.46 * st.height()).min(0.60 * st.width()) } else { 0.60 * st.height() };
+            let c = pos2(st.center().x, st.top() + 0.50 * st.height());
+            for x in [st.left(), st.right()] {
+                motif::flower(&pt, pos2(x, c.y + if plan.deep { 0.06 } else { 0.10 } * st.height()), if plan.deep { 0.50 } else { 0.62 } * r, pg);
+            }
+            motif::wheel(&pt, c, r, &motif::Wheel { clave: rhythm.map(|r| r.clave), now: step.checked_sub(1), pulse: self.pulse }, pg);
+        }
+        // Back to front, and then the names, so that nobody stands on one.
+        for s in if plan.deep { [8, 9, 0, 1, 3, 5, 2, 6, 4, 7] } else { [8, 9, 0, 1, 2, 6, 3, 5, 4, 7] } {
+            self.player(ui, ctx, plan, pg, s, rhythm.is_some());
+        }
+        for s in 0..SECTIONS {
+            self.tag(ui, ctx, plan, pg, s, rhythm.is_some());
+        }
+        let hint = self.hint.take();
+        if self.open {
+            // The sheet says it instead.
+            return;
+        }
+        let line = hint.or_else(|| self.current(ctx).map(|i| presets::library()[i].comment.clone())).unwrap_or_default();
         let pt = ui.painter();
-        let c = pos2(r.left() + r.height() * 0.46, r.center().y);
-        art::emblem(pt, c, r.height() * 0.42, pg);
-        text(pt, pos2(r.left() + r.height() * 1.05, r.center().y), Align2::LEFT_CENTER, "TAMBOOK", v.font(if matches!(g.shape, Shape::Small | Shape::Low) { 19.0 } else { 25.0 }), pg.ink, r.width() - r.height());
+        text(pt, pos2(st.left() + 22.0 * plan.u, st.bottom() - 9.0 * plan.u), Align2::LEFT_BOTTOM, &line, plan.font(13.5), mix(pg.stage, pg.text, 0.86), st.width() - 44.0 * plan.u);
     }
-    // Presets.
-    let lib = presets::library();
-    let cur = me.current(ctx);
-    let r = g.preset;
-    let bw = r.height();
-    for (id, label, x, step) in [("prev", "‹", r.left(), lib.len() - 1), ("next", "›", r.right() - bw, 1)] {
-        if button(ui, v, pg, at(x, r.top(), bw, r.height()), id, label, false) {
-            me.load(ctx, &lib[cur.map_or(0, |c| (c + step) % lib.len())]);
-        }
-    }
-    let mid = v.r(Rect::from_min_max(pos2(r.left() + bw + 3.0, r.top()), pos2(r.right() - bw - 3.0, r.bottom())));
-    let resp = ui.interact(mid, ui.id().with("preset"), Sense::click());
-    let open = me.card == Some(Card::Presets);
-    if resp.clicked() {
-        me.card = if open { None } else { Some(Card::Presets) };
-    }
-    let pt = ui.painter();
-    pt.rect_filled(mid, v.round(5.0), if resp.hovered() || open { mix(pg.panel, pg.ink, 0.08) } else { pg.panel });
-    match cur {
-        Some(i) => {
-            let cat = text(pt, pos2(mid.left() + v.s(12.0), mid.center().y), Align2::LEFT_CENTER, &lib[i].category, v.font(12.0), pg.dim, mid.width() * 0.3);
-            text(pt, pos2(mid.center().x.max(cat.right() + v.s(50.0)), mid.center().y), Align2::CENTER_CENTER, &lib[i].name, v.font(16.0), pg.ink, mid.width() * 0.55);
-        }
-        None => {
-            text(pt, mid.center(), Align2::CENTER_CENTER, "Edited", v.font(15.0), pg.dim, mid.width() * 0.7);
-        }
-    }
-    // Keys, the light, silence.
-    if button(ui, v, pg, g.tools[0], "keys", "Keys", me.card == Some(Card::Keys)) {
-        me.card = if me.card == Some(Card::Keys) { None } else { Some(Card::Keys) };
-    }
-    let cell = v.r(g.tools[1]);
-    let resp = ui.interact(cell, ui.id().with("page"), Sense::click());
-    let page = ctx.params().page.load().min(2);
-    if resp.clicked() {
-        ctx.params().page.store((page + 1) % 3);
-    }
-    let pt = ui.painter();
-    pt.rect_filled(cell, v.round(5.0), if resp.hovered() { mix(pg.panel, pg.ink, 0.08) } else { pg.panel });
-    for (k, p) in PAGES.iter().enumerate() {
-        let c = cell.center() + vec2((k as f32 - 1.0) * v.s(16.0), 0.0);
-        let on = k as u32 == page;
-        pt.circle_filled(c, v.s(5.4), p.bg);
-        pt.circle_stroke(c, v.s(if on { 6.6 } else { 5.4 }), v.line(if on { 2.0 } else { 1.0 }, if on { pg.ink } else { pg.dim }));
-    }
-    if button(ui, v, pg, g.tools[2], "silence", "Silence", false) {
-        ctx.params().ui.panic.fetch_add(1, Ordering::Relaxed);
-    }
-}
 
-// ---------------------------------------------------------------------------
-// Controls
-// ---------------------------------------------------------------------------
-
-/// Where a bar grows from.
-#[derive(Clone, Copy, PartialEq)]
-enum From {
-    Left,
-    Middle,
-    /// A row of people.
-    Heads(u32),
-}
-
-const NAMES: [(&str, From, &str); CONTROLS] = [
-    ("Players", From::Heads(12), "How many people play it. Every one has a drum of their own."),
-    ("Level", From::Left, "How loud the section is."),
-    ("Tune", From::Middle, "All the tuning rods of the section at once, in semitones."),
-    ("Ring", From::Left, "How long the heads sing, against the drum as built."),
-    ("Attack", From::Middle, "What hits them, from felt to wood. In the middle, what usually does."),
-    ("Loose", From::Left, "How far either side of the beat they land, each in their own way."),
-    ("Side", From::Middle, "Which side of the street the section is on."),
-];
-
-const EVERYBODY: [(&str, P, From, &str); SHARED] = [
-    ("Room", P::Room, From::Left, "How much of the place answers back."),
-    ("Distance", P::Distance, From::Left, "Where the microphones are: on the heads, or across the street on a balcony."),
-    ("Width", P::Width, From::Left, "How far apart everybody stands."),
-    ("Crowd", P::Crowd, From::Left, "Every section's Loose at once. Halfway is a good Sunday."),
-    ("Wires", P::Wires, From::Left, "Tension of the snares under the caixas. Slack ones talk to the fundos."),
-    ("Fist", P::Fist, From::Left, "The leader closes a hand and every head is damped. The mod wheel does the same."),
-    ("Glue", P::Glue, From::Left, "A compressor that leans on everybody together."),
-    ("Output", P::Output, From::Left, "The last fader."),
-];
-
-fn ids(s: usize) -> [P; CONTROLS] {
-    let i = SECTION_IDS[s];
-    [i.players, i.level, i.tune, i.ring, i.attack, i.loose, i.side]
-}
-
-/// One control: a bar pushed along by dragging (Shift: fine), sent home by a
-/// double click, nudged by the wheel.
-#[allow(clippy::too_many_arguments)]
-fn bar(ui: &mut egui::Ui, ctx: &Ctx, me: &mut BlocoUi, v: View, pg: &Page, r: Rect, id: P, from: From, label: Option<&str>, hue: Color32, off: bool, hint: &str) {
-    let rr = v.r(r);
-    let resp = ui.interact(rr.expand(v.s(1.0)), ui.id().with(("bar", u32::from(id))), Sense::click_and_drag());
-    let raw_id = resp.id.with("raw");
-    let mut x = ctx.get_param(id);
-    if resp.drag_started() {
-        ctx.begin_edit(id);
-        // The pixels it took to be sure this is a drag count too.
-        let late = ui.input(|i| i.pointer.press_origin().zip(i.pointer.interact_pos())).map_or(0.0, |(a, b)| b.x - a.x - resp.drag_delta().x);
-        ui.ctx().data_mut(|d| d.insert_temp(raw_id, x + late / rr.width()));
-    }
-    if resp.dragged() {
-        let fine = if ui.input(|i| i.modifiers.shift) { 0.15 } else { 1.0 };
-        let d = resp.drag_delta();
-        let raw: f32 = ui.ctx().data(|m| m.get_temp(raw_id)).unwrap_or(x);
-        let raw = (raw + fine * (d.x / rr.width() - d.y / (rr.width() * 2.0))).clamp(0.0, 1.0);
-        ui.ctx().data_mut(|m| m.insert_temp(raw_id, raw));
-        ctx.set_param(id, f64::from(raw));
-        x = ctx.get_param(id);
-    }
-    if resp.drag_stopped() {
-        ctx.end_edit(id);
-    }
-    let inner = rr.shrink(v.s(1.5));
-    // A row of people: where the first stands, and the step to the next.
-    let row = |most: u32| {
-        let left = inner.left() + v.s(if label.is_some() { 8.0 } else { 24.0 });
-        (left, (inner.right() - v.s(4.0) - left) / most as f32)
-    };
-    if let From::Heads(most) = from {
-        // Touch one, and that many come.
-        if let (true, Some(p)) = (resp.clicked(), resp.interact_pointer_pos()) {
-            let (left, step) = row(most);
-            let n = ((p.x - left) / step).floor().clamp(0.0, (most - 1) as f32);
-            ctx.automate(id, f64::from(n / (most - 1) as f32));
-            x = ctx.get_param(id);
-        }
-    } else if resp.double_clicked() {
-        ctx.automate(id, me.default_of(id));
-    }
-    let hot = resp.hovered() || resp.dragged();
-    if hot {
-        me.hint = Some((format!("{}. {hint}", me.info(id).map_or("", |i| i.name)), hue));
-    }
-    let pt = ui.painter();
-    let hue = if off { mix(pg.well, pg.dim, 0.35) } else { hue };
-    let ink = if off { pg.dim } else { pg.ink };
-    let round = v.round(4.0);
-    pt.rect_filled(rr, round, if hot { mix(pg.well, pg.ink, 0.06) } else { pg.well });
-    let full = mix(pg.well, hue, if hot { pg.fill + 0.12 } else { pg.fill });
-    let edge = inner.left() + inner.width() * x;
-    match from {
-        From::Left => {
-            if x > 0.004 {
-                pt.rect_filled(Rect::from_min_max(inner.min, pos2(edge, inner.bottom())), v.round(3.0), full);
+    fn player(&mut self, ui: &mut egui::Ui, ctx: &Ctx, plan: &Plan, pg: &Page, s: usize, group: bool) {
+        let id = SECTION_IDS[s];
+        let on = ctx.get_param(id.on) > 0.5;
+        let n = self.plain(ctx, id.players).round() as usize;
+        let (stand, k) = self.where_is(ctx, plan, s);
+        let origin = stand - vec2(80.0, 94.0) * k;
+        // Touch him and he plays; pull him and he goes there.
+        let body = Rect::from_min_size(origin + vec2(30.0, 14.0) * k, vec2(100.0, 150.0) * k);
+        let resp = ui.interact(body, ui.id().with(("player", s)), Sense::click_and_drag());
+        if resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed()) {
+            self.chosen = s;
+            if !group {
+                ctx.params().ui.ask(first_key(s), 0.8, false);
             }
         }
-        From::Middle => {
-            let c = inner.center().x;
-            pt.rect_filled(Rect::from_min_max(pos2(c.min(edge), inner.top()), pos2(c.max(edge), inner.bottom())), CornerRadius::ZERO, full);
-            pt.line_segment([pos2(c, inner.top()), pos2(c, inner.bottom())], v.line(1.0, mix(pg.well, pg.ink, 0.25)));
+        // In the group a touch is a whole part, until the next touch.
+        if group && resp.clicked() {
+            ctx.params().ui.ask(cue_of(s).1, 0.8, true);
         }
-        From::Heads(_) => {}
+        let raw = resp.id.with("raw");
+        if resp.drag_started() {
+            ctx.begin_edit(id.side);
+            ctx.begin_edit(id.level);
+            ui.ctx().data_mut(|d| d.insert_temp(raw, (stand.x, ctx.get_param(id.level))));
+        }
+        if resp.dragged() {
+            let d = resp.drag_delta();
+            let (mut x, mut y): (f32, f32) = ui.ctx().data(|m| m.get_temp(raw)).unwrap_or((stand.x, 0.7));
+            let fine = if ui.input(|i| i.modifiers.shift) { 0.2 } else { 1.0 };
+            x = (x + fine * d.x).clamp(plan.stage.left(), plan.stage.right());
+            y = (y + fine * d.y / (0.9 * plan.stage.height())).clamp(0.0, 1.0);
+            ui.ctx().data_mut(|m| m.insert_temp(raw, (x, y)));
+            ctx.set_param(id.side, f64::from(0.5 + 0.5 * plan.side_at(x)));
+            ctx.set_param(id.level, f64::from(y));
+        }
+        if resp.drag_stopped() {
+            ctx.end_edit(id.side);
+            ctx.end_edit(id.level);
+        }
+        if resp.double_clicked() {
+            ctx.automate(id.side, self.default_of(id.side));
+            ctx.automate(id.level, self.default_of(id.level));
+        }
+        if resp.dragged() {
+            self.hint = Some(format!("{}: {} dB, {}", id.name, ctx.format_param(id.level).trim_end_matches(" dB"), ctx.format_param(id.side)));
+        } else if resp.hovered() {
+            self.hint = Some(format!("{}. {} Drag across for its side, down for louder.", id.name, ABOUT[s]));
+        }
+        let pt = ui.painter().with_clip_rect(plan.stage);
+        let pen = players::Pen::new(&pt, origin, k);
+        // The others of the section, a lighter hand for each.
+        if on {
+            let behind = match n {
+                0 | 1 => 0,
+                2 | 3 => 1,
+                4 | 5 => 2,
+                6..=8 => 3,
+                _ => 4,
+            };
+            for i in (0..behind).rev() {
+                let (dx, dy, z) = [(-17.0, -9.0, 0.90), (18.0, -11.0, 0.88), (-33.0, -17.0, 0.80), (34.0, -18.0, 0.79)][i];
+                let sway = self.pose[s].sway * (0.6 - 0.1 * i as f32);
+                let tone = mix(pg.stage, pg.coat[s].0, [0.72, 0.62, 0.50, 0.42][i]);
+                players::shadow_of(&pen.moved(dx, dy + 0.5 * self.pose[s].bob).scaled(z, z, (80.0, 94.0)).turned(sway, (80.0, 124.0)), s, [0.50, 0.46, 0.40, 0.38][i], tone);
+            }
+        }
+        players::player(&pen, s, self.pose[s], pg, !on);
     }
-    let value = ctx.format_param(id);
-    if let From::Heads(most) = from {
-        let n = (x * (most - 1) as f32).round() as u32 + 1;
-        let (left, step) = row(most);
-        let y = if label.is_some() { inner.bottom() - v.s(11.0) } else { inner.center().y };
-        let rad = (step * 0.36).min(v.s(5.0));
-        for k in 0..most {
-            let c = pos2(left + step * (k as f32 + 0.5), y);
-            if k < n { pt.circle_filled(c, rad, if off { hue } else { mix(hue, pg.ink, if pg.dark { 0.0 } else { 0.12 }) }) } else { pt.circle_filled(c, rad * 0.55, mix(pg.well, pg.ink, 0.16)) };
-        }
-    } else if resp.dragged() || hot {
-        pt.line_segment([pos2(edge, inner.top()), pos2(edge, inner.bottom())], v.line(2.0, mix(hue, pg.ink, 0.45)));
+
+    /// The middle of a section and its scale: louder is larger.
+    fn where_is(&self, ctx: &Ctx, plan: &Plan, s: usize) -> (Pos2, f32) {
+        let id = SECTION_IDS[s];
+        let own = [0.93, 0.93, 1.0, 0.98, 1.10, 0.98, 1.0, 1.13, 0.84, 0.84][s];
+        (plan.stand(s, self.plain(ctx, id.side)), plan.figure / 160.0 * own * (1.0 + 0.017 * self.plain(ctx, id.level)).clamp(0.5, 1.2))
     }
-    let pad = v.s(8.0);
-    match label {
-        None => {
-            text(pt, pos2(rr.left() + pad, rr.center().y), Align2::LEFT_CENTER, &value, v.font(14.0), ink, rr.width() - pad * 1.3);
+
+    /// The name under somebody: touch it and he goes, or comes.
+    fn tag(&mut self, ui: &mut egui::Ui, ctx: &Ctx, plan: &Plan, pg: &Page, s: usize, group: bool) {
+        let id = SECTION_IDS[s];
+        let u = plan.u;
+        let on = ctx.get_param(id.on) > 0.5;
+        let n = self.plain(ctx, id.players).round() as usize;
+        let (stand, k) = self.where_is(ctx, plan, s);
+        let c = stand + vec2(0.0, 87.0 * k);
+        let (cue, note) = cue_of(s);
+        let lit = group && ctx.params().ui.lit.load(Ordering::Relaxed) & 1 << cue != 0;
+        let key = if group { note } else { first_key(s) };
+        // With little room, the name and nothing else.
+        let brief = plan.figure < 96.0;
+        let label = if n > 1 && !brief { format!("{} ×{n}", id.name) } else { id.name.to_owned() };
+        let chosen = self.chosen == s;
+        let col = if chosen {
+            pg.on_accent
+        } else if on {
+            pg.ink
+        } else {
+            pg.text
+        };
+        let font = plan.font(12.5);
+        let pt = ui.painter();
+        let galley = pt.layout_no_wrap(label, font.clone(), col);
+        let note = pt.layout_no_wrap(note_name(key), plan.font(11.0), col);
+        let pad = 9.0 * u.max(0.65);
+        let gap = 6.0 * u.max(0.65);
+        let size = vec2(galley.size().x + if brief { 0.0 } else { note.size().x + gap } + 2.0 * pad, galley.size().y + 6.0 * u.max(0.6));
+        let mut r = Rect::from_center_size(c, size);
+        // Never off the stage.
+        r = r.translate(vec2((plan.stage.left() + 3.0 - r.left()).max(0.0) - (r.right() - plan.stage.right() + 3.0).max(0.0), 0.0));
+        let resp = ui.interact(r.expand(2.0), ui.id().with(("tag", s)), Sense::click());
+        if resp.clicked() {
+            ctx.automate(id.on, if on { 0.0 } else { 1.0 });
+            self.chosen = s;
         }
-        Some(l) if matches!(from, From::Heads(_)) => {
-            let a = text(pt, pos2(rr.left() + pad, rr.top() + v.s(3.0)), Align2::LEFT_TOP, l, v.font(13.0), pg.dim, rr.width() * 0.6);
-            text(pt, pos2(rr.right() - pad, rr.top() + v.s(3.0)), Align2::RIGHT_TOP, &value, v.font(13.0), ink, rr.right() - pad - a.right());
+        if resp.hovered() {
+            self.hint = Some(format!("{}: {}", id.name, if on { "touch the name to send them for a beer." } else { "gone for a beer. Touch the name to call them back." }));
         }
-        Some(l) => {
-            let b = text(pt, pos2(rr.right() - pad, rr.center().y), Align2::RIGHT_CENTER, &value, v.font(14.0), ink, rr.width() * 0.62);
-            text(pt, pos2(rr.left() + pad, rr.center().y), Align2::LEFT_CENTER, l, v.font(14.0), if off { pg.dim } else { mix(pg.ink, pg.dim, 0.18) }, b.left() - rr.left() - pad * 1.5);
+        let pt = ui.painter();
+        let full = CornerRadius::same((0.5 * size.y).min(127.0) as u8);
+        if chosen {
+            pt.rect_filled(r, full, pg.accent);
+        } else if on {
+            pt.rect_filled(r, full, if resp.hovered() { mix(pg.panel, pg.accent, 0.5) } else { pg.panel });
+        } else {
+            pt.rect_filled(r, full, pg.shade);
+        }
+        let x = r.left() + pad;
+        let y = r.center().y;
+        let w = galley.size().x;
+        pt.galley(pos2(x, y - 0.5 * galley.size().y), galley, col);
+        let dim = if chosen {
+            mix(pg.accent, pg.on_accent, 0.62)
+        } else if on {
+            pg.soft
+        } else {
+            mix(pg.shade, pg.text, 0.6)
+        };
+        if !brief {
+            let r = Rect::from_min_size(pos2(x + w + gap, y - 0.5 * note.size().y), note.size());
+            if lit && !chosen {
+                pt.rect_filled(r.expand2(vec2(0.55 * gap, 0.0)), CornerRadius::same(4), pg.accent);
+            }
+            pt.galley_with_override_text_color(r.min, note, if lit { pg.on_accent } else { dim });
         }
     }
+
+    // -----------------------------------------------------------------------
+    // The bar
+    // -----------------------------------------------------------------------
+
+    fn bar(&mut self, ui: &mut egui::Ui, ctx: &Ctx, plan: &Plan, pg: &Page) {
+        let u = plan.u;
+        ui.painter().rect_filled(plan.bar, CornerRadius::ZERO, pg.bar);
+        {
+            let r = plan.logo;
+            let pt = ui.painter();
+            let d = 13.0 * u;
+            players::emblem(pt, pos2(r.left() + d * 1.1, r.center().y), d, if pg.bar == NIGHT { PAPER } else { mix(pg.bar, Color32::BLACK, 0.35) }, LIME, PINK);
+            text(pt, pos2(r.left() + d * 2.9, r.center().y), Align2::LEFT_CENTER, "TAMBOOK", plan.name(21.0), pg.bar_text, r.width() - d * 2.9);
+        }
+        // Presets.
+        let lib = presets::library();
+        let cur = self.current(ctx);
+        let r = plan.preset;
+        let side = 34.0 * u;
+        for (left, step) in [(true, lib.len() - 1), (false, 1)] {
+            let b = if left { at(r.left(), r.top(), side, r.height()) } else { at(r.right() - side, r.top(), side, r.height()) };
+            let resp = ui.interact(b, ui.id().with(("step", left)), Sense::click());
+            if resp.clicked() {
+                self.load(ctx, &lib[cur.map_or(0, |c| (c + step) % lib.len())]);
+            }
+            let (c, h) = (b.center(), 6.5 * u);
+            let d = if left { -1.0 } else { 1.0 };
+            ui.painter().add(Shape::convex_polygon(vec![c + vec2(-0.6 * d * h, -h), c + vec2(0.8 * d * h, 0.0), c + vec2(-0.6 * d * h, h)], if resp.hovered() { pg.accent } else { pg.bar_text }, Stroke::NONE));
+        }
+        let mid = Rect::from_min_max(pos2(r.left() + side, r.top()), pos2(r.right() - side, r.bottom()));
+        let resp = ui.interact(mid, ui.id().with("preset"), Sense::click());
+        if resp.clicked() {
+            self.open = !self.open;
+        }
+        let name = cur.map_or("Edited", |i| lib[i].name.as_str());
+        text(ui.painter(), mid.center(), Align2::CENTER_CENTER, name, plan.name(21.0), if resp.hovered() || self.open { pg.accent } else { pg.bar_text }, mid.width());
+        self.tools(ui, ctx, plan, pg);
+    }
+
+    fn tools(&mut self, ui: &mut egui::Ui, ctx: &Ctx, plan: &Plan, pg: &Page) {
+        let u = plan.u;
+        let ink = pg.bar_text;
+        // The tempo, when there is somebody to keep it.
+        if Self::rhythm(ctx).is_some() {
+            let r = plan.tools[0];
+            let resp = ui.interact(r, ui.id().with("tempo"), Sense::click_and_drag());
+            let raw = resp.id.with("raw");
+            let own = ctx.get_param(P::Tempo) > 0.004;
+            let bpm = load_f32(&ctx.params().ui.bpm).max(1.0);
+            if resp.drag_started() {
+                ctx.begin_edit(P::Tempo);
+                let from = if own { self.plain(ctx, P::Tempo) } else { bpm };
+                ui.ctx().data_mut(|d| d.insert_temp(raw, from));
+            }
+            if resp.dragged() {
+                let x: f32 = ui.ctx().data(|m| m.get_temp(raw)).unwrap_or(bpm);
+                let x = (x + 0.25 * (resp.drag_delta().x - resp.drag_delta().y)).clamp(60.0, 180.0);
+                ui.ctx().data_mut(|m| m.insert_temp(raw, x));
+                if let Some(i) = self.info(P::Tempo) {
+                    ctx.set_param(P::Tempo, i.range.normalize(f64::from(x.round())));
+                }
+            }
+            if resp.drag_stopped() {
+                ctx.end_edit(P::Tempo);
+            }
+            if resp.clicked() {
+                // The host's, or the one the rhythm likes.
+                let to = if own { 59.0 } else { Self::rhythm(ctx).map_or(100.0, |r| f64::from(r.bpm)) };
+                if let Some(i) = self.info(P::Tempo) {
+                    ctx.automate(P::Tempo, i.range.normalize(to));
+                }
+            }
+            if resp.hovered() || resp.dragged() {
+                self.hint = Some(if own { "A tempo of its own. Drag to change it, touch to go back to the host's." } else { "Following the host. Touch for the tempo the rhythm likes, drag for another." }.into());
+            }
+            let pt = ui.painter();
+            let shown = if own { self.plain(ctx, P::Tempo) } else { bpm };
+            let a = text(pt, pos2(r.right() - 6.0 * u, r.center().y), Align2::RIGHT_CENTER, &format!("{shown:.0}"), plan.name(17.0), if own { pg.accent } else { ink }, r.width());
+            text(pt, pos2(a.left() - 6.0 * u, r.center().y), Align2::RIGHT_CENTER, if own { "own" } else { "host" }, plan.font(12.0), mix(pg.bar, ink, 0.62), r.width());
+        }
+        // The light.
+        let r = plan.tools[1];
+        let resp = ui.interact(r, ui.id().with("light"), Sense::click());
+        let page = ctx.params().page.load().min(2);
+        if resp.clicked() {
+            ctx.params().page.store((page + 1) % 3);
+        }
+        if resp.hovered() {
+            self.hint = Some("Day, dusk or night.".into());
+        }
+        let d = 9.5 * u;
+        let pen = players::Pen::new(ui.painter(), r.center() - vec2(80.0, 46.0) * (d / 26.0), d / 26.0);
+        pen.disc((80.0, 46.0), 26.0, if resp.hovered() { pg.accent } else { ink });
+        if page > 0 {
+            pen.disc(if page == 1 { (80.0, 62.0) } else { (91.0, 38.0) }, if page == 1 { 23.0 } else { 22.0 }, pg.bar);
+        }
+        // Silence.
+        let r = plan.tools[2];
+        let resp = ui.interact(r, ui.id().with("silence"), Sense::click());
+        if resp.clicked() {
+            ctx.params().ui.panic.fetch_add(1, Ordering::Relaxed);
+        }
+        if resp.hovered() {
+            self.hint = Some("Silence, at once.".into());
+        }
+        ui.painter().rect_filled(Rect::from_center_size(r.center(), vec2(1.0, 1.0) * 15.0 * u), plan.round(2.5), if resp.hovered() { pg.accent } else { ink });
+    }
+
+    // -----------------------------------------------------------------------
+    // The panel
+    // -----------------------------------------------------------------------
+
+    fn panel(&mut self, ui: &mut egui::Ui, ctx: &Ctx, plan: &Plan, pg: &Page) {
+        let u = plan.u;
+        ui.painter().rect_filled(plan.panel, CornerRadius::ZERO, pg.panel);
+        self.pads(ui, ctx, plan, pg);
+        // Whose controls these are.
+        let s = self.chosen;
+        let id = SECTION_IDS[s];
+        let on = ctx.get_param(id.on) > 0.5;
+        {
+            let r = plan.who;
+            let pt = ui.painter();
+            let (c, name) = plan.dial(r);
+            if plan.small {
+                players::emblem(pt, c, 0.86 * plan.disc, pg.ink, pg.coat[s].0, pg.coat[s].1);
+                text(pt, name, Align2::CENTER_TOP, id.name, plan.font(13.0), pg.ink, r.width());
+            } else {
+                let y = if plan.form == Form::Tall { r.center().y } else { c.y };
+                let d = 11.0 * u;
+                players::emblem(pt, pos2(r.left() + 1.1 * d, y), d, pg.ink, pg.coat[s].0, pg.coat[s].1);
+                text(pt, pos2(r.left() + 2.9 * d, y), Align2::LEFT_CENTER, id.name, plan.name(18.0), pg.ink, r.width() - 3.0 * d);
+            }
+        }
+        let hue = if on { pg.hue(s) } else { pg.soft };
+        for (r, (label, id, kind, hint)) in plan.own.into_iter().zip([
+            ("Players", id.players, Kind::People(id.most), "How many play it. Everybody has an instrument of their own."),
+            ("Level", id.level, Kind::Full, "How loud. Dragging the figure down does the same."),
+            ("Side", id.side, Kind::Middle, "Which side of the street. Dragging the figure across does the same."),
+            ("Tune", id.tune, Kind::Middle, "All the tuning rods at once."),
+            ("Ring", id.ring, Kind::Full, "How long it sings, against how it was built."),
+            ("Attack", id.attack, Kind::Middle, "What hits it, from felt to wood."),
+        ]) {
+            self.dial(ui, ctx, plan, pg, r, id, kind, label, hue, hint);
+        }
+        self.place(ui, ctx, plan, pg);
+        let all = pg.stage;
+        let all = if contrast(all, pg.panel) < 1.8 { pg.accent } else { all };
+        for (r, (label, id, hint)) in plan.shared.into_iter().zip([
+            ("Room", P::Room, "How much of the place answers back."),
+            ("Distance", P::Distance, "From the heads of the drums to a balcony across the street."),
+            ("Loose", P::Loose, "How far apart everybody lands. Halfway is a good Sunday."),
+            ("Glue", P::Glue, "A compressor that leans on everybody together."),
+            ("Output", P::Output, "The last fader."),
+        ]) {
+            self.dial(ui, ctx, plan, pg, r, id, Kind::Full, label, all, hint);
+        }
+        self.meter(ui, ctx, plan, pg, plan.shared[4]);
+    }
+
+    /// The row of keys: strokes of whoever is chosen, or the parts of the
+    /// rhythm.
+    fn pads(&mut self, ui: &mut egui::Ui, ctx: &Ctx, plan: &Plan, pg: &Page) {
+        let u = plan.u;
+        let shared = &ctx.params().ui;
+        let group = Self::rhythm(ctx).is_some();
+        // Note, name, glyph, lit.
+        let list: Vec<(u8, &str, Glyph, bool)> = if group {
+            let lit = shared.lit.load(Ordering::Relaxed);
+            let part = shared.part.load(Ordering::Relaxed);
+            let fill = shared.fill.load(Ordering::Relaxed);
+            let auto = lit & 1 << 3 != 0;
+            [1, 0, 2, 4, 5, 7, 8, 6, 9, 3]
+                .into_iter()
+                .map(|i| {
+                    let (note, cue, name) = CUES[i];
+                    let on = lit & 1 << i != 0
+                        || auto
+                            && match cue {
+                                Cue::A => part == 1,
+                                Cue::B => part == 2,
+                                Cue::Full => part == 3,
+                                Cue::Fill(n) => fill == u32::from(n) + 1,
+                                _ => false,
+                            };
+                    (note, name, Glyph::Cue(cue), on)
+                })
+                .collect()
+        } else {
+            KEYS.iter().filter(|k| k.hits.len() == 1 && k.hits[0].0 as usize == self.chosen && k.note < 86).map(|k| (k.note, short(k.name, SECTION_IDS[self.chosen].name), Glyph::Disc, false)).collect()
+        };
+        let rows = plan.rows.min(list.len().div_ceil(5));
+        let cols = if plan.rows == 1 { list.len().max(6) } else { list.len().div_ceil(rows).max(4) };
+        let gap = 8.0 * u;
+        let (w, h) = ((plan.pads.width() + gap) / cols as f32, (plan.pads.height() + gap) / rows as f32);
+        // The name first; then the key, then the sign, if there is room for
+        // everybody's.
+        let edge = (8.5 * u).max(5.0);
+        let sign = (27.5 * u).max(18.0);
+        let wide = |s: &str, size: f32| ui.painter().layout_no_wrap(s.to_owned(), plan.font(size), pg.ink).size().x;
+        let need = list.iter().map(|(note, name, ..)| wide(name, 13.5) + wide(&note_name(*note), 11.0)).fold(0.0f32, f32::max) + 2.0 * edge;
+        let keyed = need + 0.5 * edge <= w - gap;
+        let signed = need + sign - edge <= w - gap;
+        for (i, (note, name, glyph, lit)) in list.into_iter().enumerate() {
+            let r = at(plan.pads.left() + w * (i % cols) as f32, plan.pads.top() + h * (i / cols) as f32, w - gap, h - gap);
+            let resp = ui.interact(r, ui.id().with(("pad", note)), Sense::click_and_drag());
+            if resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed()) {
+                shared.ask(note, 0.8, group);
+            }
+            let down = lit || (!group && resp.is_pointer_button_down_on());
+            if resp.hovered() {
+                self.hint = Some(if group { format!("{}. {}", name, cue_hint(glyph)) } else { format!("{name}: {} on the keyboard.", note_name(note)) });
+            }
+            let pt = ui.painter();
+            let col = if down {
+                pg.accent
+            } else if resp.hovered() {
+                mix(pg.well, pg.accent, 0.35)
+            } else {
+                pg.well
+            };
+            pt.rect_filled(r, plan.round(9.0), col);
+            let ink = if down { pg.on_accent } else { pg.ink };
+            let y = r.center().y;
+            let g = pos2(r.left() + (15.0 * u).max(9.0), y);
+            if signed {
+                glyph.draw(pt, g, 7.0 * u, if matches!(glyph, Glyph::Disc) { pg.hue(self.chosen) } else { ink }, col);
+            }
+            let end = if keyed { text(pt, pos2(r.right() - edge, y), Align2::RIGHT_CENTER, &note_name(note), plan.font(11.0), if down { mix(pg.accent, pg.on_accent, 0.6) } else { pg.soft }, r.width()).left() } else { r.right() };
+            let x = r.left() + if signed { sign } else { edge };
+            text(pt, pos2(x, y), Align2::LEFT_CENTER, name, plan.font(13.5), ink, end - x);
+        }
+    }
+
+    fn place(&mut self, ui: &mut egui::Ui, ctx: &Ctx, plan: &Plan, pg: &Page) {
+        let r = plan.place;
+        let now = (ctx.get_param(P::Place) * 3.0).round() as usize;
+        let d = 0.96 * plan.disc;
+        let (c, _) = plan.dial(r);
+        let mut told = None;
+        for k in 0..4 {
+            let o = c + vec2(((k % 2) as f32 - 0.5) * 1.12 * d, ((k / 2) as f32 - 0.5) * 1.12 * d);
+            let cell = Rect::from_center_size(o, vec2(1.0, 1.0) * d);
+            let resp = ui.interact(cell.expand(0.06 * d), ui.id().with(("place", k)), Sense::click());
+            if resp.clicked() {
+                ctx.automate(P::Place, k as f64 / 3.0);
+            }
+            if resp.hovered() {
+                told = Some(k);
+                self.hint = Some(PLACES[k].1.into());
+            }
+            let on = k == now;
+            let pt = ui.painter();
+            let back = if on {
+                pg.accent
+            } else if resp.hovered() {
+                mix(pg.well, pg.accent, 0.35)
+            } else {
+                pg.well
+            };
+            pt.rect_filled(cell, plan.round(5.0), back);
+            place_glyph(pt, o, 0.30 * d, k, if on { pg.on_accent } else { pg.soft });
+        }
+        label(ui, plan, pg, r, PLACES[told.unwrap_or(now)].0, true);
+    }
+
+    /// A disc that fills up: drag, Shift for fine, double click for as built.
+    #[allow(clippy::too_many_arguments)]
+    fn dial(&mut self, ui: &mut egui::Ui, ctx: &Ctx, plan: &Plan, pg: &Page, r: Rect, id: P, kind: Kind, name: &str, hue: Color32, hint: &str) {
+        let u = plan.u;
+        let resp = ui.interact(r.shrink(1.0), ui.id().with(("dial", u32::from(id))), Sense::click_and_drag());
+        let raw = resp.id.with("raw");
+        let mut x = ctx.get_param(id);
+        if resp.drag_started() {
+            ctx.begin_edit(id);
+            // The pixels it took to be sure this is a drag count too.
+            let late = ui.input(|i| i.pointer.press_origin().zip(i.pointer.interact_pos())).map_or(0.0, |(a, b)| (b.x - a.x) - (b.y - a.y) - resp.drag_delta().x + resp.drag_delta().y);
+            ui.ctx().data_mut(|d| d.insert_temp(raw, x + late / 170.0));
+        }
+        if resp.dragged() {
+            let fine = if ui.input(|i| i.modifiers.shift) { 0.15 } else { 1.0 };
+            let d = resp.drag_delta();
+            let to: f32 = ui.ctx().data(|m| m.get_temp(raw)).unwrap_or(x);
+            let to = (to + fine * (d.x - d.y) / 170.0).clamp(0.0, 1.0);
+            ui.ctx().data_mut(|m| m.insert_temp(raw, to));
+            ctx.set_param(id, f64::from(to));
+            x = ctx.get_param(id);
+        }
+        if resp.drag_stopped() {
+            ctx.end_edit(id);
+        }
+        if resp.double_clicked() {
+            ctx.automate(id, self.default_of(id));
+        }
+        let hot = resp.hovered() || resp.dragged();
+        if hot {
+            self.hint = Some(format!("{}. {hint}", self.info(id).map_or(name, |i| i.name)));
+        }
+        let (c, _) = plan.dial(r);
+        let rad = plan.disc;
+        let pt = ui.painter();
+        let back = if hot { mix(pg.well, pg.ink, 0.10) } else { pg.well };
+        let value = ctx.format_param(id);
+        match kind {
+            Kind::Full => {
+                pt.circle_filled(c, rad, back);
+                pie(pt, c, rad, x, hue, back);
+            }
+            Kind::Middle => {
+                pt.circle_filled(c, rad, back);
+                pie(pt, c, rad, x - 0.5, hue, back);
+                pt.line_segment([c - vec2(0.0, rad), c - vec2(0.0, 0.62 * rad)], Stroke::new((1.6 * u).max(1.0), mix(back, pg.ink, 0.55)));
+            }
+            Kind::People(most) => {
+                // As many heads as came, round a table with room for all.
+                let n = (x * (most - 1) as f32).round() as u32 + 1;
+                let dot = (0.20 * rad).max(1.8);
+                for i in 0..most {
+                    let a = (i as f32 / most as f32 - 0.25) * std::f32::consts::TAU;
+                    pt.circle_filled(c + vec2(a.cos(), a.sin()) * (rad - 0.55 * dot), if i < n { dot } else { 0.55 * dot }, if i < n { hue } else { mix(back, pg.ink, 0.12) });
+                }
+                text(pt, c, Align2::CENTER_CENTER, &n.to_string(), plan.name(16.0), pg.ink, 2.0 * rad);
+            }
+        }
+        let shown = if hot && !matches!(kind, Kind::People(_)) { value.as_str() } else { name };
+        label(ui, plan, pg, r, shown, hot);
+    }
+
+    /// Round the last disc, how loud it all is.
+    fn meter(&self, ui: &egui::Ui, ctx: &Ctx, plan: &Plan, pg: &Page, r: Rect) {
+        let peak = load_f32(&ctx.params().ui.peak[0]).max(load_f32(&ctx.params().ui.peak[1]));
+        let x = ((20.0 * peak.max(1e-6).log10() + 48.0) / 48.0).clamp(0.0, 1.0);
+        if x <= 0.0 {
+            return;
+        }
+        let (c, _) = plan.dial(r);
+        let rad = plan.disc + 3.6 * plan.u.max(0.7);
+        let n = (40.0 * x).ceil() as usize + 1;
+        let v = (0..=n).map(|i| {
+            let a = (x * i as f32 / n as f32 - 0.25) * std::f32::consts::TAU;
+            c + vec2(a.cos(), a.sin()) * rad
+        });
+        ui.painter().add(Shape::line(v.collect(), Stroke::new((2.6 * plan.u).max(1.4), if peak > 0.97 { RED } else { pg.ink })));
+    }
+}
+
+/// How a disc fills.
+#[derive(Clone, Copy)]
+enum Kind {
+    Full,
+    Middle,
+    People(u32),
+}
+
+fn label(ui: &egui::Ui, plan: &Plan, pg: &Page, r: Rect, s: &str, strong: bool) {
+    text(ui.painter(), plan.dial(r).1, Align2::CENTER_TOP, s, plan.font(13.0), if strong { pg.ink } else { pg.soft }, r.width() + 4.0);
 }
 
 /// Relative luminance (WCAG).
@@ -698,409 +1131,241 @@ fn contrast(a: Color32, b: Color32) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// A section's colour as a plate for its name: dark ink on the yellows,
-/// cotton on the rest, which are deepened until it can be read.
-fn plate(hue: Color32) -> (Color32, Color32) {
-    let (dark, cotton) = (rgb(0x221D19), rgb(0xFFFBF2));
-    if contrast(hue, dark) > 6.0 {
-        return (hue, dark);
-    }
-    let mut c = hue;
-    while contrast(c, cotton) < 4.5 {
-        c = mix(c, dark, 0.05);
-    }
-    (c, cotton)
+/// The plain blow of a section.
+fn first_key(s: usize) -> u8 {
+    [36, 41, 43, 48, 42, 60, 38, 63, 74, 75][s]
 }
 
-fn sections(ui: &mut egui::Ui, ctx: &Ctx, me: &mut BlocoUi, v: View, pg: &Page) {
-    let g = v.g;
-    let small = g.shape.single();
-    for s in 0..SECTIONS {
-        let on_id = SECTION_IDS[s].on;
-        let on = ctx.get_param(on_id) > 0.5;
-        let hue = pg.hue[s];
-        let r = v.r(g.chip[s]);
-        let resp = ui.interact(r, ui.id().with(("chip", s)), Sense::click());
-        if resp.clicked() {
-            // In the small plan the first touch shows the section, the next
-            // sends it home or calls it back.
-            if small && me.chosen != s {
-                me.chosen = s;
-            } else {
-                ctx.automate(on_id, if on { 0.0 } else { 1.0 });
+/// The key that has a section of the group play its part, and its place in
+/// the list.
+fn cue_of(s: usize) -> (usize, u8) {
+    CUES.iter().enumerate().find(|(_, c)| matches!(c.1, Cue::Only(k) if k as usize == s)).map_or((0, 36), |(i, c)| (i, c.0))
+}
+
+/// "Repique rim" on the repique's own row is just "Rim".
+fn short<'a>(name: &'a str, section: &str) -> &'a str {
+    let cut = name.strip_prefix(section).map(str::trim).filter(|s| !s.is_empty());
+    match cut {
+        Some("accent") => "Accent",
+        Some("muted") => "Muted",
+        Some("rim") => "Rim",
+        Some("rebote") => "Rebote",
+        Some("rufo") => "Rufo",
+        Some("slap") => "Slap",
+        Some("open") => "Open",
+        Some("bass") => "Bass",
+        Some("fingers") => "Fingers",
+        Some("low") => "Low",
+        Some("mid") => "Mid",
+        Some("high") => "High",
+        Some("low muted") => "Low muted",
+        Some("high muted") => "High muted",
+        Some(s) => s,
+        None if name == section => "Open",
+        None => match name {
+            "Lead repique" | "Lead timbau open" => "Lead",
+            "Lead repique accent" => "Lead accent",
+            "Lead timbau slap" => "Lead slap",
+            "Lead timbau bass" => "Lead bass",
+            n => n,
+        },
+    }
+}
+
+const ABOUT: [&str; SECTIONS] = [
+    "The 24-inch surdo at the back, and the floor under everybody.",
+    "The 22-inch surdo that answers it.",
+    "The 20-inch surdo, with something to add.",
+    "Racks of three small surdos, turned towards the player.",
+    "Twelve inches of nylon and two whips of plastic.",
+    "The little one on the shoulder.",
+    "The snare drum that never stops.",
+    "The tall cone played with bare hands.",
+    "Two forged bells on one stem, and a triangle in the other pocket.",
+    "A hollow piece of wood that keeps everybody honest.",
+];
+
+const PLACES: [(&str, &str); 4] = [
+    ("Studio", "A wooden room with somebody listening on headphones."),
+    ("Street", "A narrow one, steep, between two rows of old houses."),
+    ("Square", "The bloco stopped in the open, and the church across it answering."),
+    ("Court", "A covered court with a tin roof and neighbours."),
+];
+
+fn place_glyph(pt: &egui::Painter, c: Pos2, r: f32, k: usize, col: Color32) {
+    let poly = |v: &[(f32, f32)]| pt.add(Shape::convex_polygon(v.iter().map(|(x, y)| c + vec2(*x, *y) * r).collect(), col, Stroke::NONE));
+    match k {
+        // Boards.
+        0 => {
+            for x in [-0.72, 0.0, 0.72] {
+                poly(&[(x - 0.22, -0.9), (x + 0.22, -0.9), (x + 0.22, 0.9), (x - 0.22, 0.9)]);
             }
         }
-        if resp.hovered() {
-            me.hint = Some((format!("{}. {}", SECTION_IDS[s].name, art::ABOUT[s]), hue));
+        // Two rows of houses.
+        1 => {
+            poly(&[(-1.0, -1.0), (-0.15, -0.25), (-0.15, 0.25), (-1.0, 1.0)]);
+            poly(&[(1.0, -1.0), (0.15, -0.25), (0.15, 0.25), (1.0, 1.0)]);
         }
-        let chosen = small && me.chosen == s;
-        let loud = me.seen[s].iter().fold(0.0f32, |m, x| m.max(glow(x.energy)));
-        let pt = ui.painter();
-        let (plate, ink) = if on { plate(hue) } else { (pg.well, pg.dim) };
-        pt.rect_filled(r, v.round(5.0), if resp.hovered() { mix(plate, pg.ink, 0.12) } else { plate });
-        if on && loud > 0.0 {
-            let lamp = Rect::from_min_max(pos2(r.left() + v.s(7.0), r.bottom() - v.s(4.6)), pos2(r.right() - v.s(7.0), r.bottom() - v.s(2.0)));
-            pt.rect_filled(lamp, v.round(1.5), alpha(rgb(0xFFF6E2), loud * loud));
+        // Sun on an open square.
+        2 => {
+            pt.circle_filled(c, 0.92 * r, col);
         }
-        if chosen {
-            pt.rect_stroke(r.expand(v.s(1.0)), v.round(6.0), v.line(2.0, pg.ink), StrokeKind::Outside);
-        }
-        let name = if small || g.shape == Shape::Low { art::SHORT[s] } else { SECTION_IDS[s].name };
-        let at = if g.shape == Shape::Tall { (pos2(r.left() + v.s(11.0), r.center().y), Align2::LEFT_CENTER) } else { (r.center(), Align2::CENTER_CENTER) };
-        let t = text(pt, at.0, at.1, name, v.font(if small || g.shape == Shape::Low { 13.0 } else { 15.0 }), ink, r.width() - v.s(8.0));
-        if !on {
-            pt.line_segment([pos2(t.left() - 2.0, t.center().y + 1.0), pos2(t.right() + 2.0, t.center().y + 1.0)], v.line(1.2, pg.dim));
-        }
-        if small && !chosen {
-            continue;
-        }
-        for (c, id) in ids(s).into_iter().enumerate() {
-            let (label, from, hint) = NAMES[c];
-            let from = if s == 3 && c == 0 { From::Heads(4) } else { from };
-            let hint = if s == 3 && c == 0 { "How many racks: one person and three drums each." } else { hint };
-            bar(ui, ctx, me, v, pg, g.cell[s][c], id, from, small.then_some(label), hue, !on, hint);
-        }
-    }
-    if !small {
-        for (c, (label, _, _)) in NAMES.iter().enumerate() {
-            let (p, align) = g.title[c];
-            text(ui.painter(), v.p(p), align, label, v.font(13.5), pg.dim, v.s(80.0));
+        // A roof.
+        _ => {
+            let arc: Vec<(f32, f32)> = (0..=14).map(|i| std::f32::consts::PI * (1.0 + i as f32 / 14.0)).map(|a| (1.05 * a.cos(), 0.25 + 1.05 * a.sin())).collect();
+            poly(&arc);
+            poly(&[(-1.05, 0.45), (1.05, 0.45), (1.05, 0.80), (-1.05, 0.80)]);
         }
     }
 }
 
-fn shared(ui: &mut egui::Ui, ctx: &Ctx, me: &mut BlocoUi, v: View, pg: &Page) {
-    let g = v.g;
-    let hue = mix(pg.dim, pg.ink, 0.25);
-    // The place.
-    let now = (ctx.get_param(P::Place) * 3.0).round() as usize;
-    let cols = 4 / g.place_rows;
-    let (cw, ch) = (g.place.width() / cols as f32, g.place.height() / g.place_rows as f32);
-    for (k, name) in ["Studio", "Street", "Square", "Court"].into_iter().enumerate() {
-        let r = at(g.place.left() + cw * (k % cols) as f32, g.place.top() + ch * (k / cols) as f32, cw, ch).shrink(1.5);
-        let rr = v.r(r);
-        let resp = ui.interact(rr, ui.id().with(("place", k)), Sense::click());
-        if resp.clicked() {
-            ctx.automate(P::Place, k as f64 / 3.0);
-        }
-        if resp.hovered() {
-            me.hint = Some((format!("Place. {}", art::PLACE[k]), hue));
-        }
-        let on = k == now;
-        let pt = ui.painter();
-        pt.rect_filled(rr, v.round(4.0), if on { mix(pg.well, pg.ink, if pg.dark { 0.32 } else { 0.78 }) } else if resp.hovered() { mix(pg.well, pg.ink, 0.08) } else { pg.well });
-        text(pt, rr.center(), Align2::CENTER_CENTER, name, v.font(14.5), if on { if pg.dark { pg.ink } else { pg.bg } } else { pg.dim }, rr.width() - 6.0);
-    }
-    for (k, (label, id, from, hint)) in EVERYBODY.into_iter().enumerate() {
-        bar(ui, ctx, me, v, pg, g.shared[k], id, from, Some(label), hue, false, hint);
-    }
-    // The meter.
-    let m = v.r(g.meter);
-    let pt = ui.painter();
-    for (k, p) in ctx.params().ui.peak.iter().enumerate() {
-        let db = 20.0 * load_f32(p).max(1e-6).log10();
-        let h = m.height() * 0.5;
-        let r = Rect::from_min_size(m.min + vec2(0.0, h * k as f32), vec2(m.width(), h - 1.0));
-        pt.rect_filled(r, CornerRadius::ZERO, pg.well);
-        let x = |db: f32| r.left() + r.width() * ((db + 54.0) / 54.0).clamp(0.0, 1.0);
-        pt.rect_filled(Rect::from_min_max(r.min, pos2(x(db.min(-3.0)), r.bottom())), CornerRadius::ZERO, pg.hue[4]);
-        if db > -3.0 {
-            pt.rect_filled(Rect::from_min_max(pos2(x(-3.0), r.top()), pos2(x(db), r.bottom())), CornerRadius::ZERO, pg.hue[0]);
+/// A small sign on a pad.
+#[derive(Clone, Copy)]
+enum Glyph {
+    Disc,
+    Cue(Cue),
+}
+
+impl Glyph {
+    fn draw(self, pt: &egui::Painter, c: Pos2, r: f32, col: Color32, back: Color32) {
+        let r = r.max(4.0);
+        let poly = |v: &[(f32, f32)]| pt.add(Shape::convex_polygon(v.iter().map(|(x, y)| c + vec2(*x, *y) * r).collect(), col, Stroke::NONE));
+        match self {
+            Self::Disc => {
+                pt.circle_filled(c, 0.85 * r, col);
+            }
+            Self::Cue(Cue::Intro) => {
+                pt.circle_filled(c, r, col);
+                pt.circle_filled(c + vec2(0.55 * r, 0.0), 0.85 * r, back);
+            }
+            // One, two, three steps.
+            Self::Cue(cue @ (Cue::A | Cue::B | Cue::Full)) => {
+                let n = match cue {
+                    Cue::A => 1,
+                    Cue::B => 2,
+                    _ => 3,
+                };
+                for i in 0..3 {
+                    let x = -0.95 + 0.68 * i as f32;
+                    let h = if i < n { 0.7 + 0.6 * i as f32 } else { 0.22 };
+                    poly(&[(x, 0.95 - h), (x + 0.5, 0.95 - h), (x + 0.5, 0.95), (x, 0.95)]);
+                }
+            }
+            Self::Cue(Cue::Fill(n)) => {
+                let k = [1.0, 0.72, 0.56][usize::from(n).min(2)];
+                for i in 0..=n {
+                    let x = (f32::from(i) - 0.5 * f32::from(n)) * 1.16 * k;
+                    poly(&[(x, -k), (x + 0.86 * k, 0.72 * k), (x - 0.86 * k, 0.72 * k)]);
+                }
+            }
+            Self::Cue(Cue::Break) => {
+                for x in [-0.75, 0.2] {
+                    poly(&[(x, -0.85), (x + 0.55, -0.85), (x + 0.55, 0.85), (x, 0.85)]);
+                }
+            }
+            Self::Cue(Cue::End) => {
+                poly(&[(-0.85, -0.8), (0.3, -0.8), (0.3, 0.8), (-0.85, 0.8)]);
+                poly(&[(0.55, -0.95), (0.9, -0.95), (0.9, 0.95), (0.55, 0.95)]);
+            }
+            Self::Cue(_) => {
+                // A flower that turns by itself.
+                for i in 0..4 {
+                    let a = i as f32 * std::f32::consts::FRAC_PI_2 + 0.4;
+                    pt.circle_filled(c + vec2(a.cos(), a.sin()) * (0.55 * r), 0.44 * r, col);
+                }
+                pt.circle_filled(c, 0.26 * r, back);
+            }
         }
     }
 }
 
-fn hint_line(ui: &mut egui::Ui, v: View, pg: &Page, (s, hue): &(String, Color32)) {
-    let Some(r) = v.g.hint else { return };
-    let r = v.r(r);
-    let (head, rest) = s.split_once(". ").unwrap_or((s, ""));
-    let mut job = egui::text::LayoutJob::default();
-    let f = v.font(13.0);
-    let gap = if v.g.shape == Shape::Wide { "\n" } else { "   " };
-    job.append(head, 0.0, egui::TextFormat::simple(f.clone(), mix(*hue, pg.ink, if pg.dark { 0.25 } else { 0.30 })));
-    job.append(&format!("{gap}{rest}"), 0.0, egui::TextFormat::simple(f.clone(), pg.dim));
-    job.wrap = egui::text::TextWrapping { max_width: r.width(), max_rows: (r.height() / (f.size * 1.2)).floor().max(1.0) as usize, break_anywhere: false, overflow_character: Some('…') };
-    let galley = ui.painter().layout_job(job);
-    ui.painter().galley(r.min, galley, pg.dim);
+fn cue_hint(g: Glyph) -> &'static str {
+    match g {
+        Glyph::Cue(Cue::Intro) => "Repiques and caixas call the others.",
+        Glyph::Cue(Cue::A) => "The group, walking.",
+        Glyph::Cue(Cue::B) => "The group, with more to say.",
+        Glyph::Cue(Cue::Full) => "Everybody, everything.",
+        Glyph::Cue(Cue::Fill(_)) => "One beat of something else, over and over while it is held.",
+        Glyph::Cue(Cue::Break) => "Hands off, and back in on the beat.",
+        Glyph::Cue(Cue::End) => "The last bar, the one after it, and silence.",
+        Glyph::Cue(Cue::Auto) => "Parts and fills as they come, four bars at a time.",
+        _ => "",
+    }
 }
 
-/// The window, however it is, shows a whole plan.
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_plan_follows_the_window_and_fits_in_it() {
-        for (w, h, want) in [(1180.0, 752.0, Shape::Wide), (1920.0, 1080.0, Shape::Wide), (820.0, 1180.0, Shape::Tall), (600.0, 1000.0, Shape::Tall), (480.0, 380.0, Shape::Small), (480.0, 900.0, Shape::Slim), (375.0, 812.0, Shape::Slim), (1400.0, 420.0, Shape::Low)] {
-            let r = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
-            let v = View::new(r);
-            assert_eq!(v.g.shape, want, "{w}×{h}");
-            assert!(r.contains_rect(v.r(at(0.0, 0.0, v.g.w, v.g.h))), "{w}×{h}");
-        }
-    }
+    const SIZES: [(f32, f32); 14] =
+        [(1120.0, 700.0), (480.0, 380.0), (600.0, 1000.0), (900.0, 900.0), (1400.0, 420.0), (1180.0, 820.0), (820.0, 1180.0), (375.0, 1180.0), (320.0, 1180.0), (393.0, 852.0), (852.0, 393.0), (375.0, 667.0), (667.0, 375.0), (1920.0, 1080.0)];
 
     #[test]
-    fn nothing_overlaps_and_nothing_leaves_the_plan() {
-        for g in [Geo::wide(), Geo::tall(), Geo::low(), Geo::small(), Geo::slim()] {
-            let all = at(0.0, 0.0, g.w, g.h);
-            let mut rects: Vec<(String, Rect)> = vec![("name".into(), g.name), ("preset".into(), g.preset), ("street".into(), g.street), ("place".into(), g.place), ("meter".into(), g.meter)];
-            rects.extend(g.tools.iter().enumerate().map(|(i, r)| (format!("tool {i}"), *r)));
-            rects.extend(g.chip.iter().enumerate().map(|(i, r)| (format!("chip {i}"), *r)));
-            rects.extend(g.shared.iter().enumerate().map(|(i, r)| (format!("shared {i}"), *r)));
-            rects.extend(g.hint.iter().map(|r| ("hint".into(), *r)));
-            let sections = if g.shape.single() { 1 } else { SECTIONS };
-            for s in 0..sections {
-                rects.extend(g.cell[s].iter().enumerate().map(|(i, r)| (format!("cell {s} {i}"), *r)));
-            }
-            for (i, (n, a)) in rects.iter().enumerate() {
-                assert!(all.contains_rect(*a), "{:?}: {n} leaves the plan: {a:?}", g.shape);
-                for (m, b) in &rects[i + 1..] {
-                    let both = a.intersect(*b);
-                    assert!(both.width() < 0.01 || both.height() < 0.01, "{:?}: {n} and {m} overlap", g.shape);
+    fn everything_is_inside_the_window_and_nothing_overlaps() {
+        for (w, h) in SIZES {
+            let p = Plan::new(at(0.0, 0.0, w, h));
+            let mut all = vec![p.logo, p.preset, p.pads, p.who, p.place];
+            all.extend(p.own.iter().chain(&p.shared).chain(&p.tools));
+            for (i, a) in all.iter().enumerate() {
+                assert!(p.all.expand(0.5).contains_rect(*a), "{w}×{h}: {i} is out at {a:?}");
+                for (j, b) in all.iter().enumerate().skip(i + 1) {
+                    assert!(!a.shrink(1.0).intersects(b.shrink(1.0)), "{w}×{h}: {i} and {j} overlap: {a:?} {b:?} ({:?})", p.form);
                 }
             }
-            for r in &g.stage {
-                assert!(g.street.contains_rect(*r), "{:?}", g.shape);
+            assert!(p.stage.height() > 0.30 * h && p.stage.width() > 0.40 * w, "{w}×{h}: no room for the stage");
+        }
+    }
+
+    #[test]
+    fn type_can_be_read_in_every_light() {
+        for (i, p) in PAGES.iter().enumerate() {
+            for (what, a, b, least) in [("panel", p.ink, p.panel, 7.0), ("soft", p.soft, p.panel, 3.9), ("pad", p.ink, p.well, 6.0), ("bar", p.bar_text, p.bar, 3.6), ("accent", p.on_accent, p.accent, 7.0), ("stage", mix(p.stage, p.text, 0.86), p.stage, 2.9)] {
+                let c = contrast(a, b);
+                assert!(c >= least, "page {i} {what}: {c:.1}");
             }
         }
     }
 
-    /// A context whose edits reach the parameters.
-    fn live(params: Arc<BlocoParams>) -> Ctx {
-        use truce::core::editor::{ClosureBridge, PluginContext};
-        let (g, pl, f, w) = (params.clone(), params.clone(), params.clone(), params.clone());
-        let bridge = ClosureBridge {
-            begin_edit: Box::new(|_| {}),
-            set_param: Box::new(move |id, v| w.set_normalized(id, v)),
-            end_edit: Box::new(|_| {}),
-            request_resize: Box::new(|_, _| false),
-            get_param: Box::new(move |id| g.get_normalized(id).unwrap_or(0.5)),
-            get_param_plain: Box::new(move |id| pl.get_plain(id).unwrap_or(0.0)),
-            format_param: Box::new(move |id| f.format_value(id, f.get_plain(id).unwrap_or(0.0)).unwrap_or_default()),
-            get_meter: Box::new(|_| 0.0),
-            get_state: Box::new(Vec::new),
-            set_state: Box::new(|_| {}),
-            transport: Box::new(|| None),
-        };
-        PluginContext::from_closures(bridge, params.clone() as Arc<dyn Params>).with_params(params)
-    }
-
-    /// An editor of a given size with a finger on it.
-    struct Hand {
-        me: BlocoUi,
-        st: Ctx,
-        egui: egui::Context,
-        size: egui::Vec2,
-        time: f64,
-    }
-
-    impl Hand {
-        fn on(w: f32, h: f32) -> Self {
-            let mut s = Self { me: BlocoUi::default(), st: live(Arc::new(BlocoParams::new())), egui: egui::Context::default(), size: vec2(w, h), time: 0.0 };
-            s.frame(vec![]);
-            s
-        }
-
-        fn frame(&mut self, events: Vec<egui::Event>) {
-            self.time += 1.0 / 60.0;
-            let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)), time: Some(self.time), events, ..Default::default() };
-            let (me, st) = (&mut self.me, &self.st);
-            let _ = self.egui.run_ui(raw, |ui| truce_egui::EditorUi::ui(me, ui, st));
-        }
-
-        fn view(&self) -> View {
-            View::new(Rect::from_min_size(Pos2::ZERO, self.size))
-        }
-
-        fn button(pos: Pos2, pressed: bool) -> egui::Event {
-            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }
-        }
-
-        fn tap(&mut self, p: Pos2) {
-            for ev in [vec![egui::Event::PointerMoved(p)], vec![Self::button(p, true)], vec![Self::button(p, false)], vec![]] {
-                self.frame(ev);
-            }
-            // Far enough from the next one not to be a double click.
-            self.time += 1.0;
-            self.frame(vec![]);
-        }
-
-        fn drag(&mut self, a: Pos2, b: Pos2) {
-            self.frame(vec![egui::Event::PointerMoved(a)]);
-            self.frame(vec![Self::button(a, true)]);
-            for k in 1..=10 {
-                self.frame(vec![egui::Event::PointerMoved(a + (b - a) * (k as f32 / 10.0))]);
-            }
-            self.frame(vec![Self::button(b, false)]);
-            self.time += 1.0;
-            self.frame(vec![]);
-        }
-
-        fn plain(&self, id: P) -> f64 {
-            self.st.params().get_plain(id.into()).unwrap()
-        }
-
-        fn asked(&self, seen: &mut u32) -> Vec<u8> {
-            let mut v = Vec::new();
-            self.st.params().ui.answer(seen, |n, _| v.push(n));
-            v
-        }
-    }
-
-    #[test]
-    fn a_bar_follows_the_finger_and_goes_home() {
-        for (w, h) in [(1180.0, 752.0), (760.0, 1136.0), (1400.0, 420.0), (480.0, 380.0), (480.0, 900.0)] {
-            let mut f = Hand::on(w, h);
-            let v = f.view();
-            let single = v.g.shape.single();
-            let s = if single { 4 } else { 6 };
-            let r = v.r(v.g.cell[s][3]);
-            let id = ids(s)[3];
-            f.drag(r.center(), r.center() + vec2(r.width() * 0.25, 0.0));
-            let up = f.plain(id);
-            assert!(up > 1.3, "{w}×{h}: ring after the drag {up}");
-            // The bar is as wide as its range: a quarter of one is a quarter
-            // of the other.
-            let info = f.me.info(id).unwrap();
-            let moved = info.range.normalize(up) - info.range.normalize(1.0);
-            assert!((moved - 0.25).abs() < 0.04, "{w}×{h}: moved {moved}");
-            let c = r.center();
-            for ev in [true, false, true, false] {
-                f.frame(vec![Hand::button(c, ev)]);
-            }
-            f.frame(vec![]);
-            assert!((f.plain(id) - 1.0).abs() < 1e-3, "{w}×{h}: a double click sends it home");
-        }
-    }
-
-    #[test]
-    fn touching_the_fifth_head_brings_five() {
-        let mut f = Hand::on(1180.0, 752.0);
-        let r = f.view().r(f.view().g.cell[6][0]);
-        f.tap(pos2(r.right() - 3.0, r.center().y));
-        assert_eq!(f.plain(P::CaixaPlayers), 12.0);
-        f.tap(pos2(r.left() + 3.0, r.center().y));
-        assert_eq!(f.plain(P::CaixaPlayers), 1.0);
-        let step = (r.width() - 1.5 - 4.0 - 1.5 - 24.0) / 12.0;
-        f.tap(pos2(r.left() + 1.5 + 24.0 + 4.5 * step, r.center().y));
-        assert_eq!(f.plain(P::CaixaPlayers), 5.0);
-    }
-
-    #[test]
-    fn a_name_sends_the_section_home_and_back() {
-        let mut f = Hand::on(1180.0, 752.0);
-        let c = f.view().r(f.view().g.chip[2]).center();
-        f.tap(c);
-        assert_eq!(f.plain(P::DobraOn), 0.0);
-        f.tap(c);
-        assert_eq!(f.plain(P::DobraOn), 1.0);
-        // One at a time: first show, then switch.
-        let mut f = Hand::on(480.0, 380.0);
-        let c = f.view().r(f.view().g.chip[2]).center();
-        f.tap(c);
-        assert_eq!((f.me.chosen, f.plain(P::DobraOn)), (2, 1.0));
-        f.tap(c);
-        assert_eq!(f.plain(P::DobraOn), 0.0);
-    }
-
-    #[test]
-    fn the_cards_take_the_touch() {
-        for (w, h) in [(1180.0, 752.0), (760.0, 1136.0), (480.0, 380.0)] {
-            let mut f = Hand::on(w, h);
-            let v = f.view();
-            let mut seen = f.st.params().ui.count();
-            let keys = v.r(v.g.tools[0]).center();
-            f.tap(keys);
-            assert_eq!(f.me.card, Some(Card::Keys), "{w}×{h}");
-            // Somewhere in the middle of the sheet there is a row, and under
-            // it a street that must not hear the touch.
-            f.tap(v.rect.center() + vec2(v.s(40.0), v.s(6.0)));
-            let asked = f.asked(&mut seen);
-            assert_eq!(asked.len(), 1, "{w}×{h}: {asked:?}");
-            assert_eq!(f.me.card, Some(Card::Keys), "{w}×{h}: stays open");
-            f.tap(v.rect.min + vec2(3.0, h - 3.0));
-            assert_eq!(f.me.card, None, "{w}×{h}: a touch outside closes it");
-            // Presets: load one, and the card goes.
-            f.tap(v.r(v.g.preset).center());
-            assert_eq!(f.me.card, Some(Card::Presets), "{w}×{h}");
-            let epoch = f.st.params().ui.preset_epoch.load(Ordering::Relaxed);
-            f.tap(v.rect.center() + vec2(v.s(60.0), v.s(-20.0)));
-            assert_eq!(f.me.card, None, "{w}×{h}");
-            assert_eq!(f.st.params().ui.preset_epoch.load(Ordering::Relaxed), epoch + 1, "{w}×{h}");
-            assert_ne!(f.me.current(&f.st), Some(0), "{w}×{h}: another preset is on");
-            assert!(f.me.current(&f.st).is_some(), "{w}×{h}");
-        }
-    }
-
-    /// Every drum in the street answers a touch with a key of its section.
-    #[test]
-    fn a_drum_answers_where_it_is_drawn() {
-        for (w, h) in [(1180.0, 752.0), (760.0, 1136.0), (480.0, 380.0)] {
-            let mut f = Hand::on(w, h);
-            let v = f.view();
-            for s in 0..SECTIONS {
-                let stage = v.r(v.g.stage[s]);
-                let mut seen = f.st.params().ui.count();
-                let mut hits = 0;
-                for k in 0..60 {
-                    let p = pos2(stage.left() + stage.width() * (0.15 + 0.7 * hash(k * 2)), stage.top() + stage.height() * (0.05 + 0.9 * hash(k * 2 + 1)));
-                    f.frame(vec![egui::Event::PointerMoved(p)]);
-                    f.frame(vec![Hand::button(p, true)]);
-                    f.frame(vec![Hand::button(p, false)]);
-                    for n in f.asked(&mut seen) {
-                        hits += 1;
-                        let of = crate::dsp::notes::key(n).unwrap().hits[0].0 as usize;
-                        assert_eq!(of, s, "{w}×{h}: touched section {s}, heard {n}");
-                    }
-                }
-                assert!(hits >= 4, "{w}×{h}: section {s} answered {hits} of 60 touches");
-            }
-        }
-    }
-
-    #[test]
-    fn the_light_changes_and_is_kept() {
-        let mut f = Hand::on(1180.0, 752.0);
-        let c = f.view().r(f.view().g.tools[1]).center();
-        for want in [1, 2, 0] {
-            f.tap(c);
-            assert_eq!(f.st.params().page.load(), want);
-        }
-    }
-
-    /// Names on their plates, words on the page: enough contrast to read.
-    #[test]
-    fn the_words_can_be_read() {
-        for pg in PAGES {
-            assert!(contrast(pg.ink, pg.bg) > 10.0 && contrast(pg.ink, pg.well) > 8.0);
-            assert!(contrast(pg.dim, pg.bg) > 4.5 && contrast(pg.dim, pg.panel) > 4.5 && contrast(pg.dim, pg.well) > 3.9, "{} {} {}", contrast(pg.dim, pg.bg), contrast(pg.dim, pg.panel), contrast(pg.dim, pg.well));
-            for h in pg.hue {
-                let (p, i) = plate(h);
-                assert!(contrast(p, i) >= 4.5);
-                assert!(contrast(mix(pg.well, h, pg.fill), pg.ink) > 3.4, "value over a full bar: {}", contrast(mix(pg.well, h, pg.fill), pg.ink));
-            }
-        }
-    }
-
-    /// What a frame costs the host's window thread.
-    /// `cargo test --release --lib frame_cost -- --ignored --nocapture`
+    /// What a picture costs, and how much there is in it (analysis).
+    /// `cargo test --release --lib pictures -- --ignored --nocapture`
     #[test]
     #[ignore = "prints timings"]
-    fn frame_cost() {
-        for name in ["Ladeira", "Arrastão"] {
-            let mut f = Hand::on(1180.0, 752.0);
-            let p = presets::library().iter().find(|p| p.name == name).unwrap();
-            f.me.load(&f.st, p);
-            f.frame(vec![]);
-            let n = 300;
-            let t = std::time::Instant::now();
-            for k in 0..n {
-                let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, f.size)), time: Some(1.0 + f64::from(k) / 60.0), ..Default::default() };
-                let (me, st) = (&mut f.me, &f.st);
-                let out = f.egui.run_ui(raw, |ui| truce_egui::EditorUi::ui(me, ui, st));
-                std::hint::black_box(f.egui.tessellate(out.shapes, 2.0));
+    fn pictures() {
+        use truce_egui::EditorUi;
+        let params = Arc::new(BlocoParams::new());
+        let state = truce_core::editor::for_test_params(params.clone() as Arc<dyn Params>).with_params(params.clone());
+        for (what, moving) in [("still", false), ("everybody playing", true)] {
+            let ctx = egui::Context::default();
+            let mut ui = BlocoUi::default();
+            let (mut run, mut cut, mut size) = (f64::MAX, f64::MAX, (0, 0));
+            for k in 0..120 {
+                if moving {
+                    for (s, seats) in params.ui.swing.iter().enumerate() {
+                        crate::params::store_f32(&seats[0], if (k + 3 * s) % 12 < 2 { 0.1 } else { 1e-6 });
+                    }
+                }
+                let input = egui::RawInput { screen_rect: Some(at(0.0, 0.0, SIZE.0 as f32, SIZE.1 as f32)), time: Some(k as f64 / 60.0), ..Default::default() };
+                let t = std::time::Instant::now();
+                let out = ctx.run_ui(input, |root| ui.ui(root, &state));
+                let a = t.elapsed().as_secs_f64();
+                let t = std::time::Instant::now();
+                let shapes = ctx.tessellate(out.shapes, 2.0);
+                let b = t.elapsed().as_secs_f64();
+                if k > 10 {
+                    (run, cut) = (run.min(a), cut.min(b));
+                    size = shapes.iter().fold((0, 0), |n, s| if let egui::epaint::Primitive::Mesh(m) = &s.primitive { (n.0 + m.vertices.len(), n.1 + m.indices.len() / 3) } else { n });
+                }
             }
-            eprintln!("{name}: {:.2} ms a frame", t.elapsed().as_secs_f64() * 1e3 / f64::from(n));
+            eprintln!("{what}: {:.2} ms to lay out, {:.2} ms to cut up, {} corners, {} triangles", run * 1e3, cut * 1e3, size.0, size.1);
+        }
+    }
+
+    #[test]
+    fn every_section_has_a_key_and_a_cue() {
+        for s in 0..SECTIONS {
+            let k = crate::dsp::notes::key(first_key(s)).unwrap();
+            assert_eq!(k.hits[0].0 as usize, s);
+            assert!(CUES.iter().any(|c| matches!(c.1, Cue::Only(k) if k as usize == s)));
         }
     }
 }

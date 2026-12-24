@@ -14,7 +14,10 @@ there is no sample in the repository and none in the plug-in.
 | Rasch, "Synchronization in performed ensemble music", *Acustica*, 1979, and studies of drum ensembles | How far apart people who play together play: 10 to 20 ms |
 
 The rhythms in `grooves/` were written for this instrument in the idiom of the
-street. No arrangement was transcribed.
+street. No arrangement was transcribed. The twelve that the group plays by itself
+started in an earlier study of the author's, a page in a browser, made from the
+same books: who carries the clave in each, which part the dobra adds, where the
+fundos answer.
 
 ## The physics
 
@@ -27,6 +30,24 @@ street. No arrangement was transcribed.
 | Avanzini and Marogna, "A modular physically based approach to the sound synthesis of membrane percussion instruments", *IEEE TASLP*, 2010 | Modal membranes with a mallet and tension modulation, in real time |
 | Bilbao, "Time domain simulation and sound synthesis for the snare drum", *JASA*, 2012; Torin and Bilbao, 2013 | Wires as masses that collide with the head; double-membrane drums |
 | Studies of the djembe | An open-bottomed drum has a bass of its own, near 75 Hz, below its head |
+
+## The place
+
+| Source | What it gave |
+|---|---|
+| Schroeder, "Natural sounding artificial reverberation", *JAES*, 1962; Jot and Chaigne, "Digital delay networks for designing artificial reverberators", AES 90th Convention, 1991 | Lines feeding one another through a matrix that loses nothing; decay set by frequency inside the loop |
+| Schlecht and Habets, "Time-varying feedback matrices in feedback delay networks and their application in artificial reverberation", *JASA*, 2015 | The matrix may turn while it plays, as long as it stays lossless |
+| Griesinger, "Improving room acoustics through time-variant synthetic reverberation", AES 90th Convention, 1991 | Reverberators that change all the time, so that the colour of the loop is never heard |
+| Abel and Huang, "A simple, robust measure of reverberation echo density", AES 121st Convention, 2006 | How to tell when echoes have become a tail |
+| Our own earlier work on reverberators | What matters: the swell before the tail, listening from several places that change while nobody is listening, a bass that dies at its own rate |
+
+## The page
+
+The people came from the same study in a browser, and lost their faces on the
+way: each is now a handful of strokes of one brush, after the painters who could
+draw somebody dancing with a single line. Flat colour, leaves, half moons and
+stars come from cut paper and from the posters of street festivals. Nothing on
+the page is anybody's mark.
 
 ## The learning
 

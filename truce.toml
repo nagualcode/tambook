@@ -11,9 +11,9 @@ crate = "tambook"
 category = "instrument"
 description = """
 A bloco of samba-reggae drums, modelled from the head down and played over \
-MIDI like a drum kit: fundos, dobra, virado, repique, bacurinha, caixa and \
-timbau, one key a section, up to twelve players in each, all of them \
-sounding at the same time.
+MIDI: fundos, dobra, virado, repique, bacurinha, caixa, timbau, agogô and \
+bloco, up to twelve players in each, all of them sounding at the same time. \
+One blow to a key, like a drum kit, or a whole rhythm to a key.
 """
 fourcc = "Tmbk"
 au3_subtype = "Tmb3"

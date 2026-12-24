@@ -13,6 +13,7 @@ pub mod ui;
 
 use dsp::bloco::SECTIONS;
 use dsp::engine::Engine;
+use dsp::roda::Song;
 use params::{BlocoParams, UiShared, store_f32};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -20,6 +21,9 @@ use truce::prelude::*;
 use truce_core::bus::{BusLayout, ChannelConfig};
 
 const MAX_CHUNK: usize = 512;
+
+/// No host: nobody sets a tempo, so each rhythm walks at its own.
+pub static STANDALONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub struct BlocoState {
     engine: Option<Engine>,
@@ -48,8 +52,10 @@ impl Bloco {
         let engine = state.engine.as_mut().expect("engine");
         match *body {
             EventBody::NoteOn { note, velocity, .. } => engine.note_on(note, f32::from(velocity) / 127.0, wait),
+            EventBody::NoteOff { note, .. } => engine.note_off(note, wait),
+            EventBody::ControlChange { cc: 64, value, .. } => engine.pedal(value >= 64, wait),
             EventBody::ControlChange { cc: 1, value, .. } => state.wheel = f32::from(value) / 127.0,
-            // Drums do not hold notes: all notes off has nothing to let go.
+            EventBody::ControlChange { cc: 123, .. } => engine.let_go(),
             EventBody::ControlChange { cc: 120, .. } => engine.panic(),
             _ => {}
         }
@@ -65,7 +71,7 @@ impl Bloco {
         }
         state.last_epoch = epoch;
         state.last_panic = panic;
-        ui.answer(&mut state.asked, |note, velocity| engine.note_on(note, velocity, 0));
+        ui.answer(&mut state.asked, |note, velocity, pad| if pad { engine.touch(note, velocity) } else { engine.note_on(note, velocity, 0) });
     }
 
     fn publish(state: &mut BlocoState, ui: &UiShared, n: usize) {
@@ -75,6 +81,12 @@ impl Bloco {
                 store_f32(to, *from);
             }
         }
+        let (at, lit) = (engine.shown(), engine.lit());
+        for (to, x) in [(&ui.step, at.step), (&ui.part, at.part), (&ui.fill, at.fill)] {
+            to.store((x + 1) as u32, Ordering::Relaxed);
+        }
+        ui.lit.store(lit, Ordering::Relaxed);
+        store_f32(&ui.bpm, at.bpm);
         let fall = (-(n as f32) / (0.35 * engine.host_rate() as f32)).exp();
         for m in 0..2 {
             let shown = params::load_f32(&ui.peak[m]) * fall;
@@ -112,15 +124,17 @@ impl PluginLogic for Bloco {
         state.tail
     }
 
-    fn process(state: &mut Self::DspState, params: &Self::Params, buffer: &mut AudioBuffer, events: &EventList, _context: &mut ProcessContext) -> ProcessStatus {
+    fn process(state: &mut Self::DspState, params: &Self::Params, buffer: &mut AudioBuffer, events: &EventList, context: &mut ProcessContext) -> ProcessStatus {
         let _ftz = denormals::NoDenormals::new();
         let n = buffer.num_samples();
         if n == 0 || state.engine.is_none() {
             return ProcessStatus::Normal;
         }
-        Self::check_editor(state, &params.ui);
         let mut c = params.controls();
-        let fist = c.common.choke;
+        let t = context.transport;
+        let song = Song { playing: t.playing, beats: t.position_beats, bar: t.bar_start_beats, bpm: if STANDALONE.load(Ordering::Relaxed) && !t.playing { 0.0 } else { t.tempo } };
+        state.engine.as_mut().expect("engine").begin(&c, song);
+        Self::check_editor(state, &params.ui);
         let n_out = buffer.num_output_channels();
         let mut ev = 0;
         let mut done = 0;
@@ -135,7 +149,7 @@ impl PluginLogic for Bloco {
                 Self::handle_event(state, &e.body, at.saturating_sub(done).min(len - 1) as u32);
                 ev += 1;
             }
-            c.common.choke = fist.max(state.wheel);
+            c.common.choke = state.wheel;
             let engine = state.engine.as_mut().expect("engine");
             let (l, r) = (&mut state.left[..len], &mut state.right[..len]);
             engine.process(&c, l, r);
@@ -152,7 +166,6 @@ impl PluginLogic for Bloco {
             }
             done += len;
         }
-        store_f32(&params.ui.fist, c.common.choke);
         Self::publish(state, &params.ui, n);
         ProcessStatus::Normal
     }

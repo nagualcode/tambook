@@ -19,7 +19,7 @@
 use super::bessel::{dzeros, j, j_all, zeros};
 use super::eigen::jacobi;
 use std::f64::consts::{PI, TAU};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Air at 28 °C: Salvador, late afternoon.
 pub const RHO: f64 = 1.17;
@@ -107,9 +107,17 @@ const GRID: usize = 900;
 const DX: f64 = 0.08;
 const MMAX: usize = 25;
 
-fn grid() -> &'static Vec<Vec<f64>> {
-    static G: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
-    G.get_or_init(|| (0..GRID).map(|i| j_all(MMAX, (i as f64 + 0.5) * DX)).collect())
+type Grid = Vec<[f64; MMAX + 1]>;
+static KEPT: Mutex<Option<Arc<Grid>>> = Mutex::new(None);
+
+fn grid() -> Arc<Grid> {
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    kept.get_or_insert_with(|| Arc::new((0..GRID).map(|i| j_all(MMAX, (i as f64 + 0.5) * DX).try_into().expect("one of each")).collect())).clone()
+}
+
+/// The sums are done: let go of the tables they needed.
+pub fn forget() {
+    *KEPT.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
 /// `∫ J_m(z r) J_m(x r) r dr` over the unit disc, `z` a zero of `J_m`.
@@ -216,13 +224,7 @@ fn air_modes(m: usize, spec: &DrumSpec, up: &HeadModes, low: Option<&HeadModes>)
                 let lam = slope * (0.5 * len - (2.0 * k * len).sin() / (4.0 * k)) / (at_head * at_head);
                 let grad = k / x1 / at_head; // dp/dx at the mouth
                 let w2 = (C * k).powi(2);
-                out.push(AirMode {
-                    w2,
-                    gamma: RHO * C * C / lam,
-                    up: couple(up, 0.0),
-                    low: vec![],
-                    mouth: grad * slope * x1 * x1,
-                });
+                out.push(AirMode { w2, gamma: RHO * C * C / lam, up: couple(up, 0.0), low: vec![], mouth: grad * slope * x1 * x1 });
             }
             continue;
         }
@@ -231,13 +233,7 @@ fn air_modes(m: usize, spec: &DrumSpec, up: &HeadModes, low: Option<&HeadModes>)
             let w2 = C * C * ((b / a).powi(2) + kz * kz);
             let lam = ang * radial * depth * if k == 0 { 1.0 } else { 0.5 };
             let sign = if k % 2 == 0 { -1.0 } else { 1.0 };
-            out.push(AirMode {
-                w2,
-                gamma: RHO * C * C / lam,
-                up: couple(up, b),
-                low: low.map_or(vec![], |l| couple(l, b).iter().map(|c| sign * c).collect()),
-                mouth: 0.0,
-            });
+            out.push(AirMode { w2, gamma: RHO * C * C / lam, up: couple(up, b), low: low.map_or(vec![], |l| couple(l, b).iter().map(|c| sign * c).collect()), mouth: 0.0 });
         }
     }
     out
@@ -272,17 +268,16 @@ fn radiate(m: usize, w: f64, a: f64, depth: f64, zu: &[f64], uu: &[f64], zl: &[f
     let ka = w * a / C;
     let k = w / C;
     let vol = |z: &[f64], u: &[f64]| -> f64 { z.iter().zip(u).map(|(&z, &u)| u * TAU * a * a * j(1, z) / z).sum() };
-    let alpha = RIM_LEAK[m.min(1)] * if m == 0 {
-        // Outward volume velocities; monopole plus mutual radiation.
-        let (ub, ur) = (-vol(zu, uu), vol(zl, ul));
-        let s = if k * depth < 1e-6 { 1.0 } else { (k * depth).sin() / (k * depth) };
-        0.5 * RHO * C * k * k / (4.0 * PI) / (1.0 + 0.25 * ka * ka) * (ub * ub + ur * ur + 2.0 * s * ub * ur).max(0.0)
-    } else {
-        let face = |z: &[f64], u: &[f64]| -> f64 {
-            z.iter().zip(u).map(|(&z, &u)| u * u * PI * a * a * 0.5 * j(m + 1, z).powi(2) * air_load(m, z, ka.min(0.97 * z)).1).sum()
+    let alpha = RIM_LEAK[m.min(1)]
+        * if m == 0 {
+            // Outward volume velocities; monopole plus mutual radiation.
+            let (ub, ur) = (-vol(zu, uu), vol(zl, ul));
+            let s = if k * depth < 1e-6 { 1.0 } else { (k * depth).sin() / (k * depth) };
+            0.5 * RHO * C * k * k / (4.0 * PI) / (1.0 + 0.25 * ka * ka) * (ub * ub + ur * ur + 2.0 * s * ub * ur).max(0.0)
+        } else {
+            let face = |z: &[f64], u: &[f64]| -> f64 { z.iter().zip(u).map(|(&z, &u)| u * u * PI * a * a * 0.5 * j(m + 1, z).powi(2) * air_load(m, z, ka.min(0.97 * z)).1).sum() };
+            0.5 * RHO * C * baffle(ka) * (face(zu, uu) + face(zl, ul))
         };
-        0.5 * RHO * C * baffle(ka) * (face(zu, uu) + face(zl, ul))
-    };
     let x = ka * SIN_LISTENER;
     let jx = j(m, x);
     let face_far = |z: &[f64], u: &[f64]| -> f64 { z.iter().zip(u).map(|(&z, &u)| u * hankel(z, j(m + 1, z), x, jx)).sum() };
@@ -382,9 +377,7 @@ fn modes_at(spec: &DrumSpec, tension: f64, jmax: f64, mmax: usize) -> Vec<Mode> 
                 let ul: &[f64] = if low.is_some() { &col[n..2 * n] } else { &[] };
                 let ku: f64 = uu.iter().zip(&up.stiff).map(|(u, k)| u * u * k).sum::<f64>() / w2;
                 let mu: f64 = uu.iter().zip(&up.mass).map(|(u, k)| u * u * k).sum::<f64>();
-                let (kl, ml) = low.as_ref().map_or((0.0, 0.0), |l| {
-                    (ul.iter().zip(&l.stiff).map(|(u, k)| u * u * k).sum::<f64>() / w2, ul.iter().zip(&l.mass).map(|(u, k)| u * u * k).sum::<f64>())
-                });
+                let (kl, ml) = low.as_ref().map_or((0.0, 0.0), |l| (ul.iter().zip(&l.stiff).map(|(u, k)| u * u * k).sum::<f64>() / w2, ul.iter().zip(&l.mass).map(|(u, k)| u * u * k).sum::<f64>()));
                 let (eu, el) = (0.5 * (ku + mu), 0.5 * (kl + ml));
                 let f = w / TAU;
                 let ea = (1.0 - eu - el).max(0.0);

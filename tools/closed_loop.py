@@ -33,7 +33,7 @@ def level(L): return L-10*np.log10((10**(L/10)).sum(-1, keepdims=True))
 def middle(xs): return level(np.median(level(np.array([bands(x, sr) for x, sr in xs])), 0))
 def recorded(name):
     name, _, k = name.partition('@'); return [(x, int(sr*float(k or 1))) for x, sr in map(load, sorted(glob.glob(f'{REF}/{name}/*.wav')))]
-def model(kind, stroke, speeds=(.55, .8), n=6):
+def model(kind, stroke, speeds=(.55, .8), n=24):
     out = []
     with tempfile.TemporaryDirectory() as d:
         for v in speeds:

@@ -14,19 +14,22 @@ fn params_of(name: &str) -> Arc<BlocoParams> {
     params
 }
 
-/// The picture shows what the engine is doing, so let it do something.
-fn strike(params: &BlocoParams, notes: &[(u8, f32)]) {
+/// The picture shows what the engine is doing, so let it do something:
+/// `notes` go down, and `blocks` of 256 samples go by.
+fn strike(params: &BlocoParams, notes: &[(u8, f32)], blocks: usize) {
     let mut e = Engine::new(48_000.0);
     let c = params.controls();
     e.set_up(&c);
-    for (n, v) in notes {
-        e.note_on(*n, *v, 0);
-    }
-    let (mut l, mut r) = ([0.0f32; 512], [0.0f32; 512]);
+    let (mut l, mut r) = ([0.0f32; 256], [0.0f32; 256]);
     let mut peak = 0.0f32;
-    for _ in 0..5 {
+    for b in 0..blocks {
+        let beats = b as f64 * 256.0 / 48_000.0 * 2.0;
+        e.begin(&c, Song { playing: true, beats, bar: 4.0 * (beats / 4.0).floor(), bpm: 112.0 });
+        if b == 0 {
+            notes.iter().for_each(|(n, v)| e.note_on(*n, *v, 0));
+        }
         e.process(&c, &mut l, &mut r);
-        peak = l.iter().fold(peak, |m, x| m.max(x.abs()));
+        peak = l.iter().fold(0.8 * peak, |m, x| m.max(x.abs()));
     }
     for s in 0..SECTIONS {
         for (to, from) in params.ui.swing[s].iter().zip(e.swing(s)) {
@@ -35,6 +38,12 @@ fn strike(params: &BlocoParams, notes: &[(u8, f32)]) {
     }
     store_f32(&params.ui.peak[0], peak);
     store_f32(&params.ui.peak[1], peak * 0.9);
+    let at = e.shown();
+    for (to, x) in [(&params.ui.step, at.step), (&params.ui.part, at.part), (&params.ui.fill, at.fill)] {
+        to.store((x + 1) as u32, Ordering::Relaxed);
+    }
+    params.ui.lit.store(e.lit(), Ordering::Relaxed);
+    store_f32(&params.ui.bpm, at.bpm);
 }
 
 fn shoot(params: &Arc<BlocoParams>, size: Option<(u32, u32)>, path: &str) {
@@ -54,26 +63,30 @@ fn shoot(params: &Arc<BlocoParams>, size: Option<(u32, u32)>, path: &str) {
 #[test]
 #[ignore = "writes docs/*.png"]
 fn screenshots() {
-    let groove = [(36, 0.9), (42, 0.7), (38, 0.6), (43, 0.8), (50, 0.8), (63, 0.8), (60, 0.7)];
-    for (page, name, preset) in [(0, "screenshot", "Ladeira"), (1, "screenshot-lamp", "Candeal"), (2, "screenshot-night", "Praça")] {
+    for (page, name, preset, keys, blocks) in [(0, "screenshot", "Ladeira", &[(36u8, 0.9f32), (42, 0.7), (38, 0.6), (43, 0.8), (63, 0.8)][..], 10), (1, "screenshot-dusk", "Ijexá", &[(38, 0.9)], 520), (2, "screenshot-night", "Samba-Reggae", &[(40, 0.9)], 484)]
+    {
         let params = params_of(preset);
         params.page.store(page);
-        strike(&params, &groove);
+        strike(&params, keys, blocks);
         shoot(&params, None, &format!("docs/{name}.png"));
     }
 }
 
-/// The cards, and what was asked of them.
+/// The presets, open.
 #[test]
 #[ignore = "writes target/sizes/card-*.png, to be looked at"]
 fn screenshot_cards() {
     let params = params_of("Estúdio");
-    for (card, name) in [(1, "presets"), (2, "keys")] {
-        ui::TEST_CARD.store(card, Ordering::Relaxed);
-        for (page, (w, h)) in [(0, (1180, 752)), (1, (760, 1136)), (2, (480, 380)), (0, (480, 900)), (1, (1400, 420))] {
-            params.page.store(page);
-            shoot(&params, Some((w, h)), &format!("target/sizes/card-{name}-{w}x{h}.png"));
-        }
+    ui::TEST_CARD.store(1, Ordering::Relaxed);
+    for (page, (w, h)) in [(0, (1120, 700)), (1, (640, 1080)), (2, (480, 380)), (0, (480, 900)), (1, (1400, 420))] {
+        params.page.store(page);
+        shoot(&params, Some((w, h)), &format!("target/sizes/card-{w}x{h}.png"));
+    }
+    let params = params_of("Ladeira");
+    for s in 0..SECTIONS {
+        ui::TEST_CARD.store(10 + s as u32, Ordering::Relaxed);
+        params.page.store(s as u32 % 3);
+        shoot(&params, Some(if s % 2 == 0 { (1120, 700) } else { (640, 1080) }), &format!("target/sizes/of-{s}.png"));
     }
     ui::TEST_CARD.store(0, Ordering::Relaxed);
 }
@@ -82,10 +95,13 @@ fn screenshot_cards() {
 #[test]
 #[ignore = "writes target/sizes/*.png, to be looked at"]
 fn screenshot_sizes() {
-    let params = params_of("Ladeira");
-    strike(&params, &[(36, 0.9), (42, 0.7), (38, 0.6), (43, 0.8), (50, 0.8), (63, 0.8), (60, 0.7)]);
-    for (w, h) in [(480, 380), (600, 1000), (900, 900), (1400, 420), (760, 1136), (820, 1180), (1180, 820), (640, 480), (800, 600), (1024, 640), (1920, 1080), (480, 900), (375, 812)] {
-        shoot(&params, Some((w, h)), &format!("target/sizes/{w}x{h}.png"));
+    let (kit, group) = (params_of("Ladeira"), params_of("Pixote"));
+    strike(&kit, &[(36, 0.9), (42, 0.7), (38, 0.6), (43, 0.8), (50, 0.8), (63, 0.8), (60, 0.7)], 10);
+    strike(&group, &[(38, 0.9)], 300);
+    for (i, (w, h)) in [(480, 380), (600, 1000), (900, 900), (1400, 420), (640, 1080), (820, 1180), (1180, 820), (640, 480), (800, 600), (1024, 640), (1920, 1080), (480, 900), (375, 812)].into_iter().enumerate() {
+        let params = if i % 2 == 0 { &kit } else { &group };
+        params.page.store(i as u32 % 3);
+        shoot(params, Some((w, h)), &format!("target/sizes/{w}x{h}.png"));
     }
 }
 
@@ -138,6 +154,8 @@ fn hear(params: &BlocoParams, fs: f64, secs: f64, block: usize, mut play: impl F
     let mut done = 0;
     while done < n {
         let len = block.min(n - done);
+        let beats = done as f64 / fs * 2.0;
+        e.begin(&c, Song { playing: true, beats, bar: 4.0 * (beats / 4.0).floor(), bpm: 120.0 });
         play(&mut e, done, len);
         let [l, r] = &mut out;
         e.process(&c, &mut l[done..done + len], &mut r[done..done + len]);
@@ -251,7 +269,7 @@ fn the_drums_are_in_tune() {
                 d.hit(Blow { stroke: Stroke::Open, velocity: 0.15, wait: 0 });
                 let mut x = vec![0.0f32; (0.9 * fs) as usize];
                 for c in x.chunks_mut(32) {
-                    d.play(c, true);
+                    d.play(c, Some(0));
                 }
                 let want = want * 2f64.powf(f64::from(tune) / 12.0);
                 let got = loudest(&x[(0.12 * fs) as usize..(0.62 * fs) as usize], fs, want * 0.8, want * 1.25);
@@ -284,7 +302,15 @@ fn bright(x: &[f32], fs: f32, hz: f32) -> f32 {
 fn a_hard_blow_is_brighter() {
     let p = bare();
     for note in [36u8, 43, 63] {
-        let hit = |v: f32| hear(&p, 48_000.0, 0.25, 256, |e, at, _| if at == 0 { e.note_on(note, v, 0) }).map(|x| x)[0].clone();
+        let hit = |v: f32| {
+            hear(&p, 48_000.0, 0.25, 256, |e, at, _| {
+                if at == 0 {
+                    e.note_on(note, v, 0)
+                }
+            })
+            .map(|x| x)[0]
+                .clone()
+        };
         let (soft, hard) = (bright(&hit(0.12), 48_000.0, 1200.0), bright(&hit(1.0), 48_000.0, 1200.0));
         assert!(hard > soft + 1.0, "key {note}: soft {soft:.1} dB, hard {hard:.1} dB above 1.2 kHz");
     }
@@ -297,9 +323,12 @@ fn a_section_is_many_drums() {
     let p = bare();
     let play = |n: f64| {
         p.set_plain(P::RepiquePlayers.into(), n);
-        p.set_plain(P::RepiqueLoose.into(), 6.0);
-        p.set_plain(P::Crowd.into(), 1.0);
-        let x = hear(&p, 48_000.0, 0.6, 256, |e, at, _| if at == 0 { e.note_on(42, 0.7, 0) });
+        p.set_plain(P::Loose.into(), 1.0);
+        let x = hear(&p, 48_000.0, 0.6, 256, |e, at, _| {
+            if at == 0 {
+                e.note_on(42, 0.7, 0)
+            }
+        });
         (db(rms(&x[0])), db(peak(&x[0])))
     };
     let (one, eight) = (play(1.0), play(8.0));
@@ -314,7 +343,11 @@ fn a_section_is_many_drums() {
 fn the_first_player_is_on_time() {
     let p = params_of("Arrastão");
     for note in [36u8, 38, 42, 43, 50, 60, 63] {
-        let x = hear(&p, 48_000.0, 0.2, 64, |e, at, _| if at == 0 { e.note_on(note, 0.9, 0) });
+        let x = hear(&p, 48_000.0, 0.2, 64, |e, at, _| {
+            if at == 0 {
+                e.note_on(note, 0.9, 0)
+            }
+        });
         let first = x[0].iter().zip(&x[1]).position(|(l, r)| l.abs().max(r.abs()) > 1e-4).expect("no sound");
         assert!(first < 72, "key {note}: first sound after {:.2} ms", first as f64 / 48.0);
     }
@@ -340,7 +373,13 @@ fn block_size_does_not_change_the_music() {
 fn sample_rate_does_not_change_the_level() {
     let p = bare();
     for note in [36u8, 42, 38, 63, 62] {
-        let play = |fs: f64| db(rms(&hear(&p, fs, 0.8, 256, |e, at, _| if at == 0 { e.note_on(note, 0.7, 0) })[0]));
+        let play = |fs: f64| {
+            db(rms(&hear(&p, fs, 0.8, 256, |e, at, _| {
+                if at == 0 {
+                    e.note_on(note, 0.7, 0)
+                }
+            })[0]))
+        };
         let want = play(48_000.0);
         for fs in [44_100.0, 88_200.0, 96_000.0, 192_000.0] {
             let got = play(fs);
@@ -369,6 +408,37 @@ fn panic_silences_everything_at_once() {
     assert!(r.output[0][sr + 128..].iter().all(|x| *x == 0.0), "something survived it");
 }
 
+/// In a kit a key is a blow, held or not. In a rhythm it is a part, for as
+/// long as it is held, and one the pedal can hold.
+#[test]
+fn a_group_plays_while_its_key_is_down() {
+    let run = |rhythm: f64, pedal: f32| {
+        let r = driver!(Plugin)
+            .sample_rate(48_000.0)
+            .channels(2)
+            .bpm(120.0)
+            .set_param(P::Rhythm, rhythm / 12.0)
+            .duration(Duration::from_millis(8000))
+            .script(move |s| {
+                s.cc(64, pedal);
+                s.note_on(36, 0.8);
+                s.wait_ms(2000);
+                s.note_off(36);
+                s.wait_ms(1900);
+                s.cc(64, 0.0);
+            })
+            .run();
+        let sr = 48_000;
+        [sr / 2..2 * sr, 3 * sr..sr * 39 / 10, 7 * sr..8 * sr].map(|k| db(rms(&r.output[0][k])))
+    };
+    let [on, off, _] = run(0.0, 0.0);
+    assert!(off < on - 12.0, "a blow went on: {on:.1} {off:.1}");
+    let [on, off, _] = run(1.0, 0.0);
+    assert!(on > -30.0 && off < on - 12.0, "the group did not stop: {on:.1} {off:.1}");
+    let [on, held, after] = run(1.0, 1.0);
+    assert!(held > on - 3.0 && after < on - 25.0, "the pedal: {on:.1} {held:.1} {after:.1}");
+}
+
 /// The mod wheel is the leader's fist: heads stop ringing while it is closed.
 #[test]
 fn the_wheel_is_a_fist() {
@@ -394,12 +464,12 @@ fn the_wheel_is_a_fist() {
 fn the_editor_can_strike() {
     let ui = UiShared::default();
     let mut seen = ui.count();
-    ui.ask(42, 0.5);
-    ui.ask(36, 1.0);
+    ui.ask(42, 0.5, false);
+    ui.ask(36, 1.0, true);
     let mut got = Vec::new();
-    ui.answer(&mut seen, |n, v| got.push((n, (v * 127.0).round() as u32)));
-    ui.answer(&mut seen, |n, v| got.push((n, (v * 127.0).round() as u32)));
-    assert_eq!(got, [(42, 63), (36, 127)]);
+    ui.answer(&mut seen, |n, v, pad| got.push((n, (v * 127.0).round() as u32, pad)));
+    ui.answer(&mut seen, |n, v, pad| got.push((n, (v * 127.0).round() as u32, pad)));
+    assert_eq!(got, [(42, 63, false), (36, 127, true)]);
 }
 
 #[test]
@@ -412,7 +482,7 @@ fn process_is_allocation_free() {
                 s.note_on(39, 0.9);
                 s.wait_ms(30);
                 // Everything that makes a drum be set up again.
-                for id in [P::Wires, P::Distance, P::Width, P::Room, P::Glue, P::Fist] {
+                for id in [P::CaixaRing, P::Distance, P::Loose, P::Room, P::Glue] {
                     s.set_param(id, 0.9);
                 }
                 s.set_param(P::CaixaTune, -4.0);
@@ -448,15 +518,19 @@ fn extreme_settings_stay_finite_and_bounded() {
     for (tune, ring, attack) in [(7.0, 3.0, 10.0), (-7.0, 3.0, 0.1), (7.0, 0.15, 10.0), (-7.0, 0.15, 10.0)] {
         let p = params_of("Arrastão");
         for s in params::SECTION_IDS {
-            for (id, x) in [(s.tune, tune), (s.ring, ring), (s.attack, attack), (s.level, 12.0), (s.players, 12.0), (s.loose, 30.0)] {
+            for (id, x) in [(s.tune, tune), (s.ring, ring), (s.attack, attack), (s.level, 12.0), (s.players, 12.0)] {
                 p.set_plain(id.into(), x);
             }
         }
-        for (id, x) in [(P::Room, 1.0), (P::Glue, 1.0), (P::Output, 12.0), (P::Wires, 0.0), (P::Distance, 0.0), (P::Width, 1.5), (P::Crowd, 2.0)] {
+        for (id, x) in [(P::Room, 1.0), (P::Glue, 1.0), (P::Output, 12.0), (P::Distance, 0.0), (P::Loose, 2.0)] {
             p.set_plain(id.into(), x);
         }
         for fs in [44_100.0, 48_000.0, 96_000.0] {
-            let x = hear(&p, fs, 0.5, 256, |e, at, _| if at % 1024 == 0 { (35..=71).for_each(|n| e.note_on(n, 1.0, 0)) });
+            let x = hear(&p, fs, 0.5, 256, |e, at, _| {
+                if at % 1024 == 0 {
+                    (35..=81).for_each(|n| e.note_on(n, 1.0, 0))
+                }
+            });
             for v in x.iter().flatten() {
                 assert!(v.is_finite() && v.abs() < 1.0, "tune {tune} ring {ring} attack {attack} at {fs}: {v}");
             }
@@ -469,7 +543,11 @@ fn every_preset_sounds_and_stays_bounded() {
     for p in presets::library() {
         let params = params_of(&p.name);
         let x = hear(&params, 48_000.0, 1.5, 256, |e, at, _| {
-            if at % 12_288 == 0 {
+            if p.category == "Rhythm" {
+                if at == 0 {
+                    e.note_on(40, 0.8, 0);
+                }
+            } else if at % 12_288 == 0 {
                 for n in [36u8, 38, 42, 43, 50, 60, 63] {
                     e.note_on(n, 0.8, 0);
                 }
@@ -555,18 +633,23 @@ fn loud_voices() {
     use crate::dsp::design::{Kind, designs};
     use crate::dsp::strike::{Stroke, touch};
     for (k, s) in [(Kind::Repique, Stroke::Open), (Kind::Repique, Stroke::Accent), (Kind::Bacurinha, Stroke::Open), (Kind::Timbau, Stroke::Open), (Kind::Timbau, Stroke::Slap)] {
-        let (d, t) = (&designs()[k as usize], touch(k, s));
-        let mut v: Vec<(f64, f64, f64, usize, String)> = d.voices.iter().map(|v| {
-            let mut e = 0.0;
-            for i in 0..24 {
-                let th = f64::from(i) * 0.7;
-                let r = t.at + t.wander * (f64::from(i % 7) - 3.0) / 2.5;
-                e += d.shape(v, r.clamp(0.0, 0.97), th, t.patch, t.line).powi(2) / 24.0;
-            }
-            // Level as heard over a tenth of a second.
-            let w = std::f64::consts::TAU * v.f;
-            (20.0 * (e.sqrt() * v.far.abs() * w / v.alpha.max(10.0).sqrt()).log10(), v.f, 6.91 / v.alpha, v.m, format!("{:?}", v.part))
-        }).collect();
+        let d = &designs()[k as usize];
+        let t = touch(d, s);
+        let mut v: Vec<(f64, f64, f64, usize, String)> = d
+            .voices
+            .iter()
+            .map(|v| {
+                let mut e = 0.0;
+                for i in 0..24 {
+                    let th = f64::from(i) * 0.7;
+                    let r = t.at + t.wander * (f64::from(i % 7) - 3.0) / 2.5;
+                    e += d.shape(v, r.clamp(0.0, 0.97), th, t.patch, t.line).powi(2) / 24.0;
+                }
+                // Level as heard over a tenth of a second.
+                let w = std::f64::consts::TAU * v.f;
+                (20.0 * (e.sqrt() * v.far.abs() * w / v.alpha.max(10.0).sqrt()).log10(), v.f, 6.91 / v.alpha, v.m, format!("{:?}", v.part))
+            })
+            .collect();
         v.sort_by(|a, b| b.0.total_cmp(&a.0));
         let top = v[0].0;
         eprintln!("{k:?} {s:?}: {}", v.iter().take(16).map(|x| format!("{:.0}Hz {:.0}dB {:.2}s m{} {}", x.1, x.0 - top, x.2, x.3, x.4)).collect::<Vec<_>>().join(" | "));
@@ -592,16 +675,16 @@ fn costs() {
         for k in 0..200 {
             d.hit(Blow { stroke: Stroke::Open, velocity: 0.7, wait: 0 });
             let t = std::time::Instant::now();
-            d.play(&mut x[..1], true);
+            d.play(&mut x[..1], Some(0));
             land += us(200, t);
             let t = std::time::Instant::now();
-            d.play(&mut x, true);
+            d.play(&mut x, Some(0));
             touch += us(200, t);
             for _ in 0..60 {
-                d.play(&mut x, true);
+                d.play(&mut x, Some(0));
             }
             let t = std::time::Instant::now();
-            d.play(&mut x, true);
+            d.play(&mut x, Some(0));
             ring += us(200, t);
             let _ = k;
         }
@@ -616,18 +699,20 @@ fn costs() {
         }
         eprintln!("{kind:?}: land {land:.1} us, touched {touch:.2} us per 32, ringing {ring:.2} us per 32 (667 us of time), retune {tune:.1} us, wires {:.1} us", us(200, t));
     }
-    let mut b = bank::Bank::new();
+    let mut b = bank::Block::row(crate::dsp::design::N);
     for i in 0..crate::dsp::design::N {
+        let (b, i) = (&mut b[i / bank::WIDE], i % bank::WIDE);
         b.tune(i, 50.0 + 60.0 * i as f64, 5.0, 1.0, 48_000.0);
         b.c[i] = 1.0;
     }
-    b.wake();
-    bank::set_tension(Simd::detect(), &mut b, 1.0);
-    b.v[3] = 1.0;
+    let simd = Simd::detect();
+    bank::set_tension(simd, &mut b, 1.0);
+    bank::leap(simd, &mut b, 0.0);
+    b[0].v[3] = 1.0;
     let mut x = [0.0f32; 32];
     let t = std::time::Instant::now();
     for _ in 0..20_000 {
-        bank::ring(Simd::detect(), &mut b, 0.0, &mut x);
+        bank::run(simd, &mut b, crate::dsp::design::N / 8, 0.0, &mut x);
     }
     eprintln!("bank alone: {:.2} us per 32", us(20_000, t));
 }

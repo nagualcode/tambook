@@ -1,6 +1,6 @@
 [package]
 name = "tambook"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Tambook: a bloco of samba-reggae drums, modelled from the head down, playing at the same time"
 authors = ["Jardim Sonoro", "nagualcode"]

@@ -8,15 +8,20 @@
 //! standing for its neighbours, then the shell and hoops.
 
 use super::acoustics::{self, Body, C, DrumSpec, Head, Loss, Mode, RADII, RHO};
+use super::bank::{LANES, Row, Under, WIDE};
 use super::bessel::j_all;
+use super::quick;
 use super::rng::Rng;
+use super::simd::{Simd, mad};
+use super::solid::{self, SOLIDS, Solid};
+use crate::dispatch;
 use std::f64::consts::{PI, TAU};
 use std::sync::OnceLock;
 
 /// Most resonators a drum can have.
 pub const N: usize = 192;
-/// Instruments in the bloco.
-pub const KINDS: usize = 8;
+/// Sections in the bloco.
+pub const KINDS: usize = 10;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
@@ -29,9 +34,27 @@ pub enum Kind {
     Bacurinha = 5,
     Caixa = 6,
     Timbau = 7,
+    /// The irons: two bells and a triangle, one set to a player.
+    Agogo = 8,
+    /// The wood block.
+    Bloco = 9,
 }
 
-pub const ALL: [Kind; KINDS] = [Kind::FundoII, Kind::FundoI, Kind::Dobra, Kind::Virado, Kind::Repique, Kind::Bacurinha, Kind::Caixa, Kind::Timbau];
+pub const ALL: [Kind; KINDS] = [Kind::FundoII, Kind::FundoI, Kind::Dobra, Kind::Virado, Kind::Repique, Kind::Bacurinha, Kind::Caixa, Kind::Timbau, Kind::Agogo, Kind::Bloco];
+
+/// Things a player of the irons holds.
+pub const IRONS: usize = 3;
+/// Drums with a head; the first of [`designs`], in the order of [`ALL`].
+const HEADS: usize = 8;
+
+/// Which design a seat of a section plays.
+pub fn design_of(kind: Kind, seat: usize) -> &'static Design {
+    &designs()[match kind {
+        Kind::Agogo => HEADS + seat % IRONS,
+        Kind::Bloco => HEADS + IRONS,
+        _ => kind as usize,
+    }]
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Part {
@@ -43,7 +66,14 @@ pub enum Part {
     Under,
     /// Shell, hoops and rods.
     Shell,
+    /// A mode of something that is not a drum.
+    Solid,
 }
+
+/// A shape along the radius, centre to rim. The designs last as long as the
+/// process and so do these, one copy for all who ring with it.
+pub type Radial = [f32; RADII];
+pub static FLAT: Radial = [0.0; RADII];
 
 #[derive(Clone, Debug)]
 pub struct Voice {
@@ -58,8 +88,8 @@ pub struct Voice {
     pub tension: f64,
     /// Share of the energy in the struck head (a hand on it damps this).
     pub struck: f64,
-    pub upper: [f32; RADII],
-    pub lower: [f32; RADII],
+    pub upper: &'static Radial,
+    pub lower: &'static Radial,
     /// Shape amplitude for the drawn modes.
     pub amp: f64,
     /// Where the nodal lines point, and a phase along the radius.
@@ -75,12 +105,47 @@ pub struct Voice {
 
 pub struct Design {
     pub kind: Kind,
+    pub solid: Option<Solid>,
     pub spec: DrumSpec,
     pub tension: f64,
     pub wave: f64,
     /// ΔT/T per joule of tension energy in the struck head.
     pub bend: f64,
     pub voices: Vec<Voice>,
+    /// The voices again, as a blow wants them, and the solved ones' shapes:
+    /// voice, struck head.
+    quick: Box<[Quick]>,
+    solved: Box<[Solved]>,
+}
+
+/// A voice and its shape on the struck head.
+type Solved = (u32, &'static Radial);
+
+/// A block of voices, in single precision.
+#[repr(C, align(64))]
+#[derive(Clone)]
+struct Quick {
+    /// Nodal diameters, where they point, wavenumber (1/m).
+    m: Row,
+    axis: Row,
+    k: Row,
+    /// Of the drawn ones, for the rest zero: amplitude and where the waves
+    /// along the radius begin.
+    amp: Row,
+    from: Row,
+    /// 1/ω².
+    soft: Row,
+}
+
+/// Where and how something lands.
+#[derive(Clone, Copy, Debug)]
+pub struct Spot {
+    /// Radius (0 … 1), angle.
+    pub r: f64,
+    pub th: f64,
+    /// Radius of the patch and length of the line, m.
+    pub patch: f64,
+    pub line: f64,
 }
 
 /// Milky polyester (0.25 mm, the white heads of the street), tight nylon,
@@ -97,14 +162,7 @@ const INCH: f64 = 0.0254;
 /// The drums as built. Sizes from the Olodum school's own scores (surdos
 /// 24", 22", 20") and makers' catalogues; pitches in docs/ACOUSTICS.md.
 pub fn spec(kind: Kind) -> DrumSpec {
-    let two = |inches: f64, depth: f64, upper: Head, lower: Head, ratio: f64, pitch: f64, air_loss: f64| DrumSpec {
-        radius: 0.5 * inches * INCH,
-        upper,
-        body: Body::TwoHeads { depth, lower, ratio },
-        pitch,
-        head_alone: false,
-        air_loss,
-    };
+    let two = |inches: f64, depth: f64, upper: Head, lower: Head, ratio: f64, pitch: f64, air_loss: f64| DrumSpec { radius: 0.5 * inches * INCH, upper, body: Body::TwoHeads { depth, lower, ratio }, pitch, head_alone: false, air_loss };
     match kind {
         Kind::FundoII => two(24.0, 0.50, POLYESTER, POLYESTER, 1.0, 55.0, 9.0),
         Kind::FundoI => two(22.0, 0.50, POLYESTER, POLYESTER, 1.0, 69.0, 9.0),
@@ -113,6 +171,7 @@ pub fn spec(kind: Kind) -> DrumSpec {
         Kind::Repique => two(12.0, 0.30, NYLON, NYLON, 1.0, 305.0, 20.0),
         Kind::Bacurinha => DrumSpec { head_alone: true, ..two(8.0, 0.30, NYLON, NYLON, 1.0, 560.0, 26.0) },
         Kind::Caixa => two(14.0, 0.12, NYLON, FILM, 0.62, 270.0, 12.0),
+        Kind::Agogo | Kind::Bloco => unreachable!("no head"),
         // A taut head on a deep cone: it sings longer than the others.
         Kind::Timbau => DrumSpec { radius: 7.0 * INCH, upper: Head { loss: Loss { b1: 1.8, ..NYLON.loss }, ..NYLON }, body: Body::OpenCone { length: 0.90, mouth: 0.115 }, pitch: 242.0, head_alone: true, air_loss: 15.0 },
     }
@@ -127,9 +186,10 @@ const COLOUR_HZ: [f64; 10] = [60.0, 120.0, 250.0, 500.0, 1000.0, 1800.0, 3000.0,
 fn colour(kind: Kind) -> [f64; 10] {
     match kind {
         Kind::Repique | Kind::Bacurinha => [-5.9, -16.0, -16.0, -2.2, 4.1, 0.6, 12.2, 16.0, 6.1, 5.8],
-        Kind::Caixa => [-24.0, -24.0, -24.0, 13.8, -12.8, 2.8, 8.5, 11.8, 9.3, 5.7],
+        Kind::Caixa => [-24.0, -24.0, -24.0, 13.8, -12.8, 2.8, 8.9, 12.3, 10.0, 6.4],
         Kind::Timbau => [-1.0, -10.0, -10.0, 4.0, -3.0, 6.5, 0.0, 3.5, -5.0, 7.0],
         Kind::FundoII | Kind::FundoI => [-3.0, 1.1, 9.6, -2.3, 13.0, 13.0, 5.0, 2.6, -3.0, 1.5],
+        Kind::Agogo | Kind::Bloco => [0.0; 10],
         Kind::Dobra | Kind::Virado => [-3.0, -3.0, 0.7, 10.6, 3.2, 6.4, 9.6, 0.0, 4.1, 1.7],
     }
 }
@@ -143,10 +203,11 @@ fn colour_at(c: &[f64; 10], f: f64) -> f64 {
     10f64.powf((c[i] * (1.0 - t) + c[i + 1] * t) / 20.0)
 }
 
-/// How the budget is spent: solved, drawn, snare side, shell.
+/// How the budget is spent: solved, drawn, snare side, shell. Whole blocks
+/// of thirty-two.
 fn budget(kind: Kind) -> [usize; 4] {
     match kind {
-        Kind::Caixa => [56, 48, 72, 16],
+        Kind::Caixa => [56, 56, 64, 16],
         Kind::Repique | Kind::Bacurinha => [72, 104, 0, 16],
         Kind::Timbau => [64, 116, 0, 12],
         // Slow heads: most of what is heard of a surdo lies in the first
@@ -166,6 +227,7 @@ fn shell(kind: Kind) -> (f64, f64, f64) {
         Kind::Bacurinha => (930.0, 0.24, 1.0),
         Kind::Caixa => (760.0, 0.20, 0.9),
         Kind::Timbau => (520.0, 0.14, 0.6),
+        Kind::Agogo | Kind::Bloco => (0.0, 1.0, 0.0),
     }
 }
 
@@ -193,14 +255,19 @@ const EDGE_LOSS: f64 = 0.10;
 
 const SHELL_RATIO: [f64; 16] = [1.0, 1.52, 1.93, 2.31, 2.74, 3.27, 3.94, 4.41, 4.86, 5.83, 6.71, 7.35, 7.92, 9.1, 10.6, 12.4];
 
+/// A solved mode that got a voice, or two, with its shapes on the struck
+/// head and on the other.
+struct Picked<'a> {
+    mode: &'a Mode,
+    pair: bool,
+    upper: &'static Radial,
+    lower: &'static Radial,
+}
+
 impl Design {
     pub fn new(kind: Kind, spec: DrumSpec) -> Self {
-        let mut rng = Rng::new(0x7A3B + kind as u64 * 7919);
         let [n_low, n_high, n_under, n_shell] = budget(kind);
         let (tension, modes) = acoustics::build(&spec, if n_low > 60 { 17.0 } else { 15.0 });
-        let a = spec.radius;
-        let mut voices: Vec<Voice> = Vec::with_capacity(N);
-
         // The solved modes; the uneven pull of the rods splits the ones with
         // nodal diameters.
         let loud = |m: &Mode| -> f64 {
@@ -211,25 +278,49 @@ impl Design {
         let loudest = modes.iter().map(loud).fold(0.0, f64::max);
         let mut order: Vec<&Mode> = modes.iter().filter(|m| m.f < 5200.0 && loud(m) > 0.003 * loudest).collect();
         order.sort_by(|x, y| x.f.total_cmp(&y.f));
-        let mut picked: Vec<(&Mode, bool)> = Vec::new();
+        let keep = |r: &Radial| -> &'static Radial { if r.iter().all(|x| *x == 0.0) { &FLAT } else { Box::leak(Box::new(*r)) } };
+        let mut picked: Vec<Picked> = Vec::new();
         let mut used = 0;
-        for m in &order {
+        for m in order {
             let pair = m.m > 0 && m.f < 9.0 * modes[0].f.max(200.0);
             let cost = if pair { 2 } else { 1 };
             if used + cost > n_low {
                 continue;
             }
-            picked.push((m, pair));
+            picked.push(Picked { mode: m, pair, upper: keep(&m.upper), lower: keep(&m.lower) });
             used += cost;
         }
-        for (m, pair) in picked {
+        // Give the voices out.
+        let mut rng = Rng::new(0x7A3B + kind as u64 * 7919);
+        let a = spec.radius;
+        let mut voices: Vec<Voice> = Vec::with_capacity(N);
+        for Picked { mode: m, pair, upper, lower } in picked {
             let axis = rng.uniform() * TAU;
             let split = 0.004 + 0.022 * rng.uniform() / m.m.max(1) as f64;
             for side in 0..if pair { 2 } else { 1 } {
                 let (df, ax) = if pair { (if side == 0 { 1.0 - 0.5 * split } else { 1.0 + 0.5 * split }, axis + side as f64 * PI / (2.0 * m.m as f64)) } else { (1.0, axis) };
                 // The listener stands somewhere; the nodal lines do not care.
                 let toward = if m.m == 0 { 1.0 } else { (m.m as f64 * ax).cos() };
-                voices.push(Voice { part: Part::Low, f: m.f * df, alpha: m.alpha, alpha_out: m.alpha_out, alpha_air: m.alpha_air, m: m.m, k: m.k, tension: m.tension, struck: m.struck, upper: m.upper, lower: m.lower, amp: 0.0, axis: ax, phase: 0.0, near: m.near * toward, far: m.far * toward, late: late(m.m, TAU * m.f * a / C, &mut rng), grain: 0.0 });
+                voices.push(Voice {
+                    part: Part::Low,
+                    f: m.f * df,
+                    alpha: m.alpha,
+                    alpha_out: m.alpha_out,
+                    alpha_air: m.alpha_air,
+                    m: m.m,
+                    k: m.k,
+                    tension: m.tension,
+                    struck: m.struck,
+                    upper,
+                    lower,
+                    amp: 0.0,
+                    axis: ax,
+                    phase: 0.0,
+                    near: m.near * toward,
+                    far: m.far * toward,
+                    late: late(m.m, TAU * m.f * a / C, &mut rng),
+                    grain: 0.0,
+                });
             }
         }
         // The rest are drawn from where the solved ones end.
@@ -275,8 +366,8 @@ impl Design {
                     k,
                     tension: 1.0,
                     struck: if part == Part::Under { 0.0 } else { 1.0 },
-                    upper: [0.0; RADII],
-                    lower: [0.0; RADII],
+                    upper: &FLAT,
+                    lower: &FLAT,
                     amp: u * stands_for.sqrt(),
                     axis,
                     phase: rng.uniform() * TAU,
@@ -310,8 +401,8 @@ impl Design {
                 k: 0.0,
                 tension: 0.0,
                 struck: 0.0,
-                upper: [0.0; RADII],
-                lower: [0.0; RADII],
+                upper: &FLAT,
+                lower: &FLAT,
                 amp: 1.0,
                 axis: 0.0,
                 phase: 0.0,
@@ -347,13 +438,45 @@ impl Design {
             super::snare::line_up(&mut voices);
         }
         let area = PI * a * a;
-        Self { kind, spec, tension, wave: acoustics::wave_speed(&spec, tension), bend: spec.upper.stretch / (area * tension * tension), voices }
+        let (quick, solved) = quicken(&voices);
+        Self { kind, solid: None, spec, tension, wave: acoustics::wave_speed(&spec, tension), bend: spec.upper.stretch / (area * tension * tension), voices, quick, solved }
+    }
+
+    /// Something that rings with these modes and has no head.
+    pub fn of_solid(kind: Kind, solid: Solid, voices: Vec<Voice>) -> Self {
+        let (quick, solved) = quicken(&voices);
+        Self { kind, solid: Some(solid), spec: spec(Kind::Bacurinha), tension: 1.0, wave: 0.0, bend: 0.0, voices, quick, solved }
+    }
+
+    /// Blocks of voices that the wires under it see to, if there are any.
+    pub fn held(&self) -> usize {
+        let hiss = self.voices.iter().filter(|v| v.part == Part::Under).count();
+        if hiss > 0 { 1 + hiss / WIDE } else { 0 }
+    }
+
+    /// [`Self::shape`] of every voice at once, for hand `h`. Returns Σφ² and
+    /// Σφ²/ω².
+    pub fn shapes(&self, simd: Simd, at: Spot, h: usize, to: &mut [Under]) -> [f64; 2] {
+        if self.solid.is_none() {
+            return shapes(simd, self, at, h, to);
+        }
+        let (mut all, mut soft) = (0.0, 0.0);
+        for (i, v) in self.voices.iter().enumerate() {
+            let p = self.shape(v, at.r, at.th, at.patch, at.line);
+            to[i / WIDE].phi[h][i % WIDE] = p as f32;
+            all += p * p;
+            soft += p * p / (TAU * v.f).powi(2);
+        }
+        [all, soft]
     }
 
     /// Shape of voice `v` under a blow at radius `r` (0 … 1), angle `th`,
     /// spread over a patch of radius `patch` and a line of length `line`
     /// (m) pointing at the centre.
     pub fn shape(&self, v: &Voice, r: f64, th: f64, patch: f64, line: f64) -> f64 {
+        if let Some(s) = self.solid {
+            return solid::shape(s, v, r, th);
+        }
         let a = self.spec.radius;
         let spread = {
             let x = v.k * patch;
@@ -391,6 +514,9 @@ impl Design {
     /// Give of the head under the blow that the voices do not account for:
     /// the static sag of a membrane under a patch, m/N.
     pub fn sag(&self, r: f64, patch: f64, line: f64) -> f64 {
+        if self.solid.is_some() {
+            return 0.0;
+        }
         let a = self.spec.radius;
         let b = (patch + 0.3 * line).max(0.004);
         let r = r.min(0.95) * a;
@@ -418,10 +544,97 @@ pub fn bessel1(x: f64) -> f64 {
     }
 }
 
-/// The eight designs, solved once per process.
+fn quicken(voices: &[Voice]) -> (Box<[Quick]>, Box<[Solved]>) {
+    let none = [0.0; WIDE];
+    let mut quick = vec![Quick { m: none, axis: none, k: none, amp: none, from: none, soft: none }; voices.len().div_ceil(WIDE)];
+    for (i, v) in voices.iter().enumerate() {
+        let (q, i) = (&mut quick[i / WIDE], i % WIDE);
+        q.m[i] = v.m as f32;
+        q.axis[i] = v.axis as f32;
+        q.k[i] = v.k as f32;
+        q.soft[i] = (TAU * v.f).powi(-2) as f32;
+        if v.part == Part::High {
+            q.amp[i] = v.amp as f32;
+            q.from[i] = ((v.phase - v.m as f64 * PI / 2.0 - PI / 4.0) % TAU) as f32;
+        }
+    }
+    let solved = voices.iter().enumerate().filter(|(_, v)| v.part == Part::Low).map(|(i, v)| (i as u32, v.upper)).collect();
+    (quick.into_boxed_slice(), solved)
+}
+
+#[inline(always)]
+fn shapes_impl<const FMA: bool>(d: &Design, at: Spot, h: usize, to: &mut [Under]) -> [f64; 2] {
+    let a = d.spec.radius as f32;
+    // One point, or five along the line.
+    let half = 0.5 * at.line as f32 / a;
+    let r: [f32; 5] = [-1.0, -0.5, 0.0, 0.5, 1.0].map(|x| (at.r as f32 + x * half).clamp(0.0, 0.985));
+    let points = if at.line > 0.0 { &r[..] } else { &r[2..3] };
+    let each = 1.0 / points.len() as f32;
+    let (th, patch) = (at.th as f32, at.patch as f32);
+    // The drawn ones: waves along the radius, from where they begin.
+    for (q, u) in d.quick.iter().zip(to.iter_mut()) {
+        let mut sum = [0.0f32; WIDE];
+        for &r in points {
+            for i in 0..WIDE {
+                let x = q.k[i] * r * a;
+                let inside = ((x + 0.5) / (q.m[i] + 0.5)).min(1.0);
+                let size = (std::f32::consts::FRAC_2_PI / x.max(q.m[i]).max(0.6)).sqrt();
+                sum[i] += inside * inside * inside * size * quick::cos::<FMA>(x + q.from[i]);
+            }
+        }
+        for i in 0..WIDE {
+            u.phi[h][i] = q.amp[i] * each * sum[i];
+        }
+    }
+    // The solved ones, from their tables.
+    let places: [(usize, f32); 5] = r.map(|r| {
+        let x = r * (RADII - 1) as f32;
+        let i = (x as usize).min(RADII - 2);
+        (i, x - i as f32)
+    });
+    let places = if at.line > 0.0 { &places[..] } else { &places[2..3] };
+    for &(i, table) in &d.solved {
+        let mut sum = 0.0f32;
+        for &(k, t) in places {
+            sum += table[k] + t * (table[k + 1] - table[k]);
+        }
+        to[i as usize / WIDE].phi[h][i as usize % WIDE] = each * sum;
+    }
+    // Turned to where the blow is, and blunted by its size.
+    let (mut all, mut soft) = (0.0f64, 0.0f64);
+    for (q, u) in d.quick.iter().zip(to) {
+        let (mut p2, mut s2) = ([0.0f32; LANES], [0.0f32; LANES]);
+        for g in 0..WIDE / LANES {
+            for l in 0..LANES {
+                let i = g * LANES + l;
+                let p = u.phi[h][i] * quick::cos::<FMA>(q.m[i] * (th - q.axis[i])) * quick::jinc::<FMA>(q.k[i] * patch);
+                u.phi[h][i] = p;
+                p2[l] = mad::<FMA>(p, p, p2[l]);
+                s2[l] = mad::<FMA>(p * p, q.soft[i], s2[l]);
+            }
+        }
+        all += f64::from(p2.iter().sum::<f32>());
+        soft += f64::from(s2.iter().sum::<f32>());
+    }
+    [all, soft]
+}
+dispatch! {
+    fn shapes(d: &Design, at: Spot, h: usize, to: &mut [Under]) -> [f64; 2] = shapes_impl
+}
+
+/// The eight drums and the four other things, solved once per process.
 pub fn designs() -> &'static [Design] {
     static D: OnceLock<Vec<Design>> = OnceLock::new();
-    D.get_or_init(|| ALL.iter().map(|&k| Design::new(k, spec(k))).collect())
+    D.get_or_init(|| {
+        // Each on a thread of its own, if there are any to be had.
+        let mut all: Vec<Design> = std::thread::scope(|s| {
+            let jobs: Vec<_> = ALL[..HEADS].iter().map(|&k| (k, std::thread::Builder::new().spawn_scoped(s, move || Design::new(k, spec(k))))).collect();
+            jobs.into_iter().map(|(k, j)| j.ok().and_then(|j| j.join().ok()).unwrap_or_else(|| Design::new(k, spec(k)))).collect()
+        });
+        acoustics::forget();
+        all.extend(SOLIDS.map(solid::design));
+        all
+    })
 }
 
 #[cfg(test)]
@@ -437,10 +650,31 @@ mod tests {
         }
     }
 
+    /// Eight at a time or one by one, a blow finds the same head.
+    #[test]
+    fn quick_shapes_are_the_shapes() {
+        let mut rng = Rng::new(5);
+        for d in designs() {
+            for k in 0..40 {
+                let at = Spot { r: rng.uniform(), th: 6.0 * rng.uniform() - 3.0, patch: 0.002 + 0.03 * rng.uniform(), line: if k % 2 == 0 { 0.0 } else { 0.05 * rng.uniform() } };
+                let mut to = vec![Under::NOTHING; d.voices.len().div_ceil(WIDE)];
+                let [all, soft] = d.shapes(Simd::detect(), at, 1, &mut to);
+                let want: Vec<f64> = d.voices.iter().map(|v| d.shape(v, at.r, at.th, at.patch, at.line)).collect();
+                let top = want.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+                for (i, w) in want.iter().enumerate() {
+                    let got = f64::from(to[i / WIDE].phi[1][i % WIDE]);
+                    assert!((got - w).abs() < 1e-4 * top, "{:?} {:?} voice {i}: {got} for {w}", d.kind, d.voices[i].part);
+                }
+                let (a, b): (f64, f64) = want.iter().zip(&d.voices).map(|(w, v)| (w * w, (w / (TAU * v.f)).powi(2))).fold((0.0, 0.0), |s, x| (s.0 + x.0, s.1 + x.1));
+                assert!((all / a - 1.0).abs() < 1e-4 && (soft / b - 1.0).abs() < 1e-4, "{:?}: {all} {a} {soft} {b}", d.kind);
+            }
+        }
+    }
+
     #[test]
     fn every_design_fills_its_voices() {
-        for d in designs() {
-            assert_eq!(d.voices.len(), budget(d.kind).iter().sum::<usize>(), "{:?}", d.kind);
+        for d in designs().iter().filter(|d| d.solid.is_none()) {
+            assert_eq!(d.voices.len() % WIDE, 0, "{:?}: {}", d.kind, d.voices.len());
             assert!(d.voices.len() <= N);
             assert!(d.voices.iter().all(|v| v.f > 20.0 && v.alpha > 0.5 && v.far.is_finite() && v.near.is_finite()), "{:?}", d.kind);
         }

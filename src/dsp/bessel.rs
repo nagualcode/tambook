@@ -1,6 +1,8 @@
 //! Bessel functions of integer order, their zeros and the zeros of their
 //! derivatives: the shapes a round head can take.
 
+use std::sync::OnceLock;
+
 /// `J_m(x)` for `m = 0..=mmax`, by downward recurrence (Miller), normalised
 /// with `J0 + 2 J2 + 2 J4 + … = 1`.
 pub fn j_all(mmax: usize, x: f64) -> Vec<f64> {
@@ -73,9 +75,17 @@ fn roots(f: impl Fn(f64) -> f64, from: f64, n: usize) -> Vec<f64> {
     out
 }
 
+/// Zeros asked for again and again are looked for once.
+const KNOWN: usize = 12;
+static ZEROS: [OnceLock<Vec<f64>>; 32] = [const { OnceLock::new() }; 32];
+
 /// First `n` positive zeros of `J_m`: the frequencies of an ideal head.
 pub fn zeros(m: usize, n: usize) -> Vec<f64> {
-    roots(|x| j(m, x), (m as f64).max(0.5), n)
+    let find = |n| roots(|x| j(m, x), (m as f64).max(0.5), n);
+    match ZEROS.get(m) {
+        Some(z) if n <= KNOWN => z.get_or_init(|| find(KNOWN))[..n].to_vec(),
+        _ => find(n),
+    }
 }
 
 /// First `n` positive zeros of `J'_m`: the air modes of a rigid cylinder

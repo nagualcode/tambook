@@ -10,45 +10,69 @@
 //! air pressure is proportional to) for free, and lets the head tension
 //! move while it sounds: κ is split into the part owed to tension and the
 //! part owed to air.
+//!
+//! Voices live in blocks of thirty-two, everything one block needs side by
+//! side in memory; a drum has as many blocks as it has use for.
 
-use super::design::N;
-use super::simd::mad;
+pub use super::simd::LANES;
+use super::simd::{Lanes, mad};
 use crate::dispatch;
 
-pub const LANES: usize = 8;
-pub const GROUPS: usize = N / LANES;
-
-#[repr(C, align(32))]
-#[derive(Clone)]
-pub struct Bank {
-    pub q: [f32; N],
-    pub v: [f32; N],
-    /// Velocity lost per sample.
-    pub l: [f32; N],
-    /// Stiffness not owed to tension, and the part that is.
-    pub ka: [f32; N],
-    pub kt: [f32; N],
-    /// Stiffness in force this block.
-    pub k: [f32; N],
-    /// Output weights, on acceleration and on velocity: sound from different
-    /// parts of the head sets out together and arrives apart, so every mode
-    /// is heard with a phase of its own.
-    pub c: [f32; N],
-    pub d: [f32; N],
-    /// Share of each mode that a hand on the struck head can reach.
-    pub hand: [f32; N],
-    /// Groups this drum has, and those of them still worth computing.
-    pub used: usize,
-    pub awake: usize,
-}
+/// Voices computed side by side. One voice has to wait for its own last
+/// sample, some fourteen cycles away; enough of them abreast keep the
+/// processor busy meanwhile. Twice as fast as eight on x86, 2.4 times on
+/// Apple Silicon; sixty-four run out of registers.
+pub const WIDE: usize = 4 * LANES;
+/// Registers of eight to a block.
+pub const EIGHTS: usize = WIDE / LANES;
 
 /// Longest run of samples computed at a stretch: also the control rate of
 /// head tension and damping.
 pub const RUN: usize = 32;
 
-impl Bank {
-    pub fn new() -> Self {
-        Self { q: [0.0; N], v: [0.0; N], l: [0.0; N], ka: [0.0; N], kt: [0.0; N], k: [0.0; N], c: [0.0; N], d: [0.0; N], hand: [0.0; N], used: GROUPS, awake: 0 }
+/// One number for every voice of a block.
+pub type Row = [f32; WIDE];
+
+/// A row in registers.
+#[inline(always)]
+pub fn eights<L: Lanes, const G: usize>(x: &Row) -> [L; G] {
+    let mut to = [L::none(); G];
+    for (g, to) in to.iter_mut().enumerate() {
+        *to = L::at(x, g);
+    }
+    to
+}
+
+#[repr(C, align(64))]
+#[derive(Clone)]
+pub struct Block {
+    pub q: Row,
+    pub v: Row,
+    /// Velocity lost per sample.
+    pub l: Row,
+    /// Stiffness in force.
+    pub k: Row,
+    /// Output weights, on acceleration and on velocity: sound from different
+    /// parts of the head sets out together and arrives apart, so every mode
+    /// is heard with a phase of its own.
+    pub c: Row,
+    pub d: Row,
+    /// Share of each mode that a hand on the struck head can reach.
+    pub hand: Row,
+    /// [`RUN`] samples in one step, see [`leap`].
+    stay: Row,
+    carry: Row,
+    /// Stiffness not owed to tension, and the part that is.
+    pub ka: Row,
+    pub kt: Row,
+}
+
+impl Block {
+    pub const EMPTY: Self = Self { q: [0.0; WIDE], v: [0.0; WIDE], l: [0.0; WIDE], k: [0.0; WIDE], c: [0.0; WIDE], d: [0.0; WIDE], hand: [0.0; WIDE], stay: [0.0; WIDE], carry: [0.0; WIDE], ka: [0.0; WIDE], kt: [0.0; WIDE] };
+
+    /// Room for `voices` of them, all still.
+    pub fn row(voices: usize) -> Box<[Self]> {
+        vec![Self::EMPTY; voices.div_ceil(WIDE)].into_boxed_slice()
     }
 
     /// Tune voice `i`: frequency, decay, share of ω² owed to tension.
@@ -75,238 +99,297 @@ impl Bank {
         true
     }
 
-    pub fn clear(&mut self) {
-        self.q = [0.0; N];
-        self.v = [0.0; N];
-        self.awake = 0;
+    pub fn still(&mut self) {
+        self.q = [0.0; WIDE];
+        self.v = [0.0; WIDE];
     }
 
-    pub fn wake(&mut self) {
-        self.awake = self.used;
-    }
-}
-
-impl Default for Bank {
-    fn default() -> Self {
-        Self::new()
+    /// What each voice loses per sample with a hand resting on the head, as
+    /// a (negative) factor on its velocity.
+    #[inline(always)]
+    pub fn loss(&self, damp: f32) -> Row {
+        let mut to = [0.0; WIDE];
+        for i in 0..WIDE {
+            to[i] = -(self.l[i] + damp * self.hand[i]);
+        }
+        to
     }
 }
 
 #[inline(always)]
-fn set_tension_impl<const FMA: bool>(b: &mut Bank, tight: f32) {
-    for i in 0..b.used.min(GROUPS) * LANES {
-        // Past 4 − 2ℓ the recursion runs away: the top voices of a very taut
-        // head stop rising just short of it, with room for a hand.
-        b.k[i] = mad::<FMA>(b.kt[i], tight, b.ka[i]).min(3.88 - 2.1 * b.l[i]);
+fn set_tension_impl<const FMA: bool>(blocks: &mut [Block], tight: f32) {
+    for b in blocks {
+        for i in 0..WIDE {
+            // Past 4 − 2ℓ the recursion runs away: the top voices of a very
+            // taut head stop rising just short of it, with room for a hand.
+            b.k[i] = mad::<FMA>(b.kt[i], tight, b.ka[i]).min(3.88 - 2.1 * b.l[i]);
+        }
     }
 }
 dispatch! {
     /// Stiffness for a head pulled to `tight` times its tension at rest.
-    pub fn set_tension(b: &mut Bank, tight: f32) = set_tension_impl
+    pub fn set_tension(blocks: &mut [Block], tight: f32) = set_tension_impl
 }
 
 #[inline(always)]
-fn stretch_impl<const FMA: bool>(b: &Bank) -> f32 {
-    let mut acc = [0.0f32; LANES];
-    for (((q, v), kt), k) in b.q.chunks_exact(LANES).zip(b.v.chunks_exact(LANES)).zip(b.kt.chunks_exact(LANES)).zip(b.k.chunks_exact(LANES)).take(b.awake) {
-        for l in 0..LANES {
-            let share = kt[l] / (k[l] + 1e-12);
-            acc[l] += 0.25 * (kt[l] * q[l] * q[l] + share * v[l] * v[l]);
+fn stretch_impl<const FMA: bool>(blocks: &[Block]) -> f32 {
+    let mut acc = [0.0f32; WIDE];
+    for b in blocks {
+        for i in 0..WIDE {
+            let share = b.kt[i] / (b.k[i] + 1e-12);
+            acc[i] += 0.25 * (b.kt[i] * b.q[i] * b.q[i] + share * b.v[i] * b.v[i]);
         }
     }
     acc.iter().sum()
 }
 dispatch! {
     /// Mean energy stored by stretching the heads, over fs².
-    pub fn stretch(b: &Bank) -> f32 = stretch_impl
+    pub fn stretch(blocks: &[Block]) -> f32 = stretch_impl
 }
 
-/// Voices computed side by side in [`ring`]. One voice has to wait for its
-/// own last sample, some fourteen cycles away; enough of them abreast keep
-/// the processor busy meanwhile. Twice as fast as eight on x86, 2.4 times on
-/// Apple Silicon; sixty-four run out of registers.
-const ABREAST: usize = 4 * LANES;
-/// The same where every sample has to be finished before the next one.
-const PAIR: usize = 2 * LANES;
+/// The first `G` eights of a block, for as long as `acc`.
+#[inline(always)]
+fn ring_some<L: Lanes, const G: usize>(b: &mut Block, damp: f32, acc: &mut [L]) {
+    let ls: [L; G] = eights(&b.loss(damp));
+    let (k, c, d): ([L; G], [L; G], [L; G]) = (eights(&b.k), eights(&b.c), eights(&b.d));
+    let (mut q, mut v): ([L; G], [L; G]) = (eights(&b.q), eights(&b.v));
+    for o in acc {
+        let mut s = [L::none(); G];
+        for g in 0..G {
+            let a = k[g].nmad(q[g], ls[g].times(v[g]));
+            v[g] = v[g].plus(a);
+            q[g] = q[g].plus(v[g]);
+            s[g] = c[g].mad(a, d[g].times(v[g]));
+        }
+        *o = o.plus(if G == EIGHTS { s[0].plus(s[1]).plus(s[G - 2].plus(s[G - 1])) } else { s[0].plus(s[G - 1]) });
+    }
+    for g in 0..G {
+        q[g].put_at(&mut b.q, g);
+        v[g].put_at(&mut b.v, g);
+    }
+}
 
 #[inline(always)]
-fn ring_impl<const FMA: bool>(b: &mut Bank, damp: f32, out: &mut [f32]) {
+fn leap_impl<L: Lanes>(blocks: &mut [Block], damp: f32) {
+    for b in blocks {
+        let loss = b.loss(damp);
+        for g in 0..EIGHTS {
+            let k = L::at(&b.k, g);
+            // One sample is x ← (I + D) x, with D² = (−ℓ − κ) D − κ I. So
+            // any number of them is some of D and some of I, and squaring
+            // that is a few sums.
+            let turn = L::at(&loss, g).minus(k);
+            let (mut stay, mut carry) = (L::all(1.0), L::all(1.0));
+            for _ in 0..RUN.ilog2() {
+                let c2 = carry.times(carry);
+                let twice = carry.times(stay);
+                carry = c2.mad(turn, twice.plus(twice));
+                stay = c2.nmad(k, stay.times(stay));
+            }
+            stay.put_at(&mut b.stay, g);
+            carry.put_at(&mut b.carry, g);
+        }
+    }
+}
+dispatch! {
+    /// Make ready for [`run`]: to be called again whenever the stiffness or
+    /// `damp` has changed.
+    pub fn leap(blocks: &mut [Block], damp: f32) = leap_impl in eights
+}
+
+/// [`ring_some`] for [`RUN`] samples. What a voice says is a sine like any
+/// other, so it can be carried on by itself, without its place and speed and
+/// the weights on them; those get to the end in one step, or stay where they
+/// are if only the first few samples are asked for.
+#[inline(always)]
+fn run_some<L: Lanes, const G: usize>(b: &mut Block, damp: f32, acc: &mut [L]) {
+    let whole = acc.len() == RUN;
+    let ls: [L; G] = eights(&b.loss(damp));
+    let k: [L; G] = eights(&b.k);
+    let (mut s, mut up) = ([L::none(); G], [L::none(); G]);
+    for g in 0..G {
+        let (q0, v0) = (L::at(&b.q, g), L::at(&b.v, g));
+        let (c, d) = (L::at(&b.c, g), L::at(&b.d, g));
+        let a1 = k[g].nmad(q0, ls[g].times(v0));
+        let v1 = v0.plus(a1);
+        let a2 = k[g].nmad(q0.plus(v1), ls[g].times(v1));
+        // The first sample, and what the second has more.
+        let first = c.mad(a1, d.times(v1));
+        up[g] = c.mad(k[g].nmad(v1, ls[g].times(a1)), d.times(a2));
+        s[g] = first.plus(up[g]);
+        acc[0] = acc[0].plus(first);
+        if whole {
+            let (stay, carry) = (L::at(&b.stay, g), L::at(&b.carry, g));
+            carry.mad(v1, stay.times(q0)).put_at(&mut b.q, g);
+            carry.mad(a1, stay.times(v0)).put_at(&mut b.v, g);
+        }
+    }
+    for (n, o) in acc.iter_mut().enumerate().skip(1) {
+        if n > 1 {
+            for g in 0..G {
+                up[g] = up[g].plus(k[g].nmad(s[g], ls[g].times(up[g])));
+                s[g] = s[g].plus(up[g]);
+            }
+        }
+        *o = o.plus(if G == EIGHTS { s[0].plus(s[1]).plus(s[G - 2].plus(s[G - 1])) } else { s[0].plus(s[G - 1]) });
+    }
+}
+
+#[inline(always)]
+fn run_impl<L: Lanes>(blocks: &mut [Block], awake: usize, damp: f32, out: &mut [f32]) {
     let n = out.len().min(RUN);
-    let mut acc = [[0.0f32; LANES]; RUN];
+    let mut acc = [L::none(); RUN];
+    let mut left = awake;
+    for b in blocks.iter_mut().take(awake.div_ceil(EIGHTS)) {
+        if left > EIGHTS / 2 {
+            run_some::<L, EIGHTS>(b, damp, &mut acc[..n]);
+        } else {
+            run_some::<L, { EIGHTS / 2 }>(b, damp, &mut acc[..n]);
+        }
+        left = left.saturating_sub(EIGHTS);
+    }
+    mix_down(&acc, &mut out[..n]);
+}
+dispatch! {
+    /// [`ring`] for [`RUN`] samples, after [`leap`]: the same sound for three
+    /// quarters of the work. For fewer, what they sound like; the voices stay
+    /// where they were.
+    pub fn run(blocks: &mut [Block], awake: usize, damp: f32, out: &mut [f32]) = run_impl in eights
+}
+
+/// Eight sums a sample, added up and added to `out`.
+#[inline(always)]
+pub fn mix_down<L: Lanes>(acc: &[L; RUN], out: &mut [f32]) {
+    let mut x = [0.0f32; RUN];
+    for g in 0..out.len().div_ceil(LANES) {
+        let mut eight = [L::none(); LANES];
+        eight.copy_from_slice(&acc[g * LANES..(g + 1) * LANES]);
+        L::sums(eight).put_at(&mut x, g);
+    }
+    for (o, x) in out.iter_mut().zip(&x) {
+        *o += x;
+    }
+}
+
+#[inline(always)]
+fn ring_impl<L: Lanes>(blocks: &mut [Block], awake: usize, damp: f32, out: &mut [f32]) {
+    let n = out.len().min(RUN);
+    let mut acc = [L::none(); RUN];
     // Groups asleep in the last block are zeros and stay so.
-    for block in 0..(b.awake * LANES).div_ceil(ABREAST) {
-        let at = block * ABREAST;
-        let mut q: [f32; ABREAST] = b.q[at..at + ABREAST].try_into().unwrap();
-        let mut v: [f32; ABREAST] = b.v[at..at + ABREAST].try_into().unwrap();
-        let mut ls = [0.0f32; ABREAST];
-        let mut k = [0.0f32; ABREAST];
-        let mut c = [0.0f32; ABREAST];
-        let mut d = [0.0f32; ABREAST];
-        for l in 0..ABREAST {
-            ls[l] = -(b.l[at + l] + damp * b.hand[at + l]);
-            k[l] = -b.k[at + l];
-            c[l] = b.c[at + l];
-            d[l] = b.d[at + l];
+    let mut left = awake;
+    for b in blocks.iter_mut().take(awake.div_ceil(EIGHTS)) {
+        if left > EIGHTS / 2 {
+            ring_some::<L, EIGHTS>(b, damp, &mut acc[..n]);
+        } else {
+            ring_some::<L, { EIGHTS / 2 }>(b, damp, &mut acc[..n]);
         }
-        for o in acc.iter_mut().take(n) {
-            let mut s = [0.0f32; ABREAST];
-            for l in 0..ABREAST {
-                let a = mad::<FMA>(ls[l], v[l], k[l] * q[l]);
-                v[l] += a;
-                q[l] += v[l];
-                s[l] = mad::<FMA>(c[l], a, d[l] * v[l]);
-            }
-            for l in 0..LANES {
-                o[l] += (s[l] + s[l + LANES]) + (s[l + 2 * LANES] + s[l + 3 * LANES]);
-            }
-        }
-        b.q[at..at + ABREAST].copy_from_slice(&q);
-        b.v[at..at + ABREAST].copy_from_slice(&v);
+        left = left.saturating_sub(EIGHTS);
     }
-    for (o, a) in out.iter_mut().zip(&acc) {
-        *o += a.iter().sum::<f32>();
-    }
+    mix_down(&acc, &mut out[..n]);
 }
 dispatch! {
-    /// Let the drum ring for `out.len()` (≤ [`RUN`]) samples, nothing
-    /// touching it, adding Σ c·a + d·v to `out`. `damp` is a hand resting on the
-    /// head.
-    pub fn ring(b: &mut Bank, damp: f32, out: &mut [f32]) = ring_impl
+    /// Let the first `awake` groups ring for `out.len()` (≤ [`RUN`])
+    /// samples, nothing touching them, adding Σ c·a + d·v to `out`. `damp`
+    /// is a hand resting on the head.
+    pub fn ring(blocks: &mut [Block], awake: usize, damp: f32, out: &mut [f32]) = ring_impl in eights
 }
 
+/// What is under the two hands: φ, and φ·dt² with the shell's share.
+#[repr(C, align(64))]
+#[derive(Clone)]
+pub struct Under {
+    pub phi: [Row; 2],
+    pub push: [Row; 2],
+}
+
+impl Under {
+    pub const NOTHING: Self = Self { phi: [[0.0; WIDE]; 2], push: [[0.0; WIDE]; 2] };
+}
+
+/// What a knock on the hoop and the grain of a blow do to each voice: the
+/// same for every drum of a kind.
+#[repr(C, align(64))]
+#[derive(Clone)]
+pub struct Rough {
+    pub hoop: Row,
+    pub grain: Row,
+}
+
+impl Rough {
+    pub const NOTHING: Self = Self { hoop: [0.0; WIDE], grain: [0.0; WIDE] };
+}
+
+/// Sums over the voices, two registers each: where the head is under the
+/// first hand and under the second, and Σ c·a + d·v.
+pub type Sums<L> = [[L; 2]; 3];
+
+/// What eight voices were given by the pushes `f`.
 #[inline(always)]
-fn free_step_impl<const FMA: bool>(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2]) -> [f32; 3] {
-    let mut u0 = [0.0f32; PAIR];
-    let mut u1 = [0.0f32; PAIR];
-    let mut s = [0.0f32; PAIR];
-    for pair in 0..(b.used * LANES).div_ceil(PAIR).min(N / PAIR) {
-        let at = pair * PAIR;
-        for l in 0..PAIR {
-            let i = at + l;
-            let a = mad::<FMA>(-(b.l[i] + damp * b.hand[i]), b.v[i], -b.k[i] * b.q[i]);
-            b.v[i] += a;
-            b.q[i] += b.v[i];
-            u0[l] = mad::<FMA>(phi[0][i], b.q[i], u0[l]);
-            u1[l] = mad::<FMA>(phi[1][i], b.q[i], u1[l]);
-            s[l] = mad::<FMA>(b.c[i], a, mad::<FMA>(b.d[i], b.v[i], s[l]));
-        }
+pub fn owed<L: Lanes, const BOTH: bool, const HOOP: bool>(u: &Under, one: usize, r: &Rough, g: usize, f: &[L; 4]) -> L {
+    let mut d = L::at(&u.push[one], g).mad(f[0], L::at(&r.grain, g).times(f[3]));
+    if HOOP {
+        d = L::at(&r.hoop, g).mad(f[2], d);
     }
-    [u0.iter().sum(), u1.iter().sum(), s.iter().sum()]
-}
-dispatch! {
-    /// One sample with nothing pushing. Returns where the head would then
-    /// be under each of the two hands, and Σ c·a + d·v.
-    pub fn free_step(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2]) -> [f32; 3] = free_step_impl
-}
-
-/// What was pushing at the last sample: one shape for each hand, the hoop,
-/// the grain.
-pub struct Pushes<'a> {
-    pub shape: [&'a [f32; N]; 4],
-    pub force: [f32; 4],
-}
-
-/// `BOTH` hands or only the first; with a knock on the `HOOP` or without.
-/// What is not there is not even fetched: this pass spends its time waiting
-/// for memory, not for sums.
-#[inline(always)]
-fn pushed_step_impl<const FMA: bool, const BOTH: bool, const HOOP: bool>(b: &mut Bank, loss: &[f32; N], phi: [&[f32; N]; 2], p: &Pushes) -> [f32; 3] {
-    let mut u0 = [0.0f32; PAIR];
-    let mut u1 = [0.0f32; PAIR];
-    let mut s = [0.0f32; PAIR];
-    let [s0, s1, s2, s3] = p.shape;
-    let [f0, f1, f2, f3] = p.force;
-    for pair in 0..(b.used * LANES).div_ceil(PAIR).min(N / PAIR) {
-        let at = pair * PAIR;
-        for l in 0..PAIR {
-            let i = at + l;
-            let mut d = s3[i] * f3;
-            if HOOP {
-                d = mad::<FMA>(s2[i], f2, d);
-            }
-            if BOTH {
-                d = mad::<FMA>(s1[i], f1, d);
-            }
-            d = mad::<FMA>(s0[i], f0, d);
-            let v = b.v[i] + d;
-            let q = b.q[i] + d;
-            let a = mad::<FMA>(loss[i], v, -b.k[i] * q);
-            b.v[i] = v + a;
-            b.q[i] = q + b.v[i];
-            u0[l] = mad::<FMA>(phi[0][i], b.q[i], u0[l]);
-            if BOTH {
-                u1[l] = mad::<FMA>(phi[1][i], b.q[i], u1[l]);
-            }
-            s[l] = mad::<FMA>(b.c[i], a, mad::<FMA>(b.d[i], b.v[i], s[l]));
-        }
+    if BOTH {
+        d = L::at(&u.push[1 - one], g).mad(f[1], d);
     }
-    [u0.iter().sum(), u1.iter().sum(), s.iter().sum()]
+    d
 }
+
+/// One sample of one block. `f` is what pushed at the last one: one hand,
+/// the other, the hoop, the grain; `BOTH` hands or only the first, with a
+/// knock on the `HOOP` or without. What is not there is not even fetched:
+/// this pass spends its time waiting for memory, not for sums.
 #[inline(always)]
-fn pushed_by_impl<const FMA: bool>(b: &mut Bank, loss: &[f32; N], phi: [&[f32; N]; 2], p: &Pushes, both: bool, hoop: bool) -> [f32; 3] {
-    match (both, hoop) {
-        (false, false) => pushed_step_impl::<FMA, false, false>(b, loss, phi, p),
-        (false, true) => pushed_step_impl::<FMA, false, true>(b, loss, phi, p),
-        (true, false) => pushed_step_impl::<FMA, true, false>(b, loss, phi, p),
-        (true, true) => pushed_step_impl::<FMA, true, true>(b, loss, phi, p),
+pub fn pushed<L: Lanes, const BOTH: bool, const HOOP: bool>(b: &mut Block, loss: &Row, u: &Under, one: usize, r: &Rough, f: &[L; 4], to: &mut Sums<L>) {
+    for g in 0..EIGHTS {
+        let d = owed::<L, BOTH, HOOP>(u, one, r, g, f);
+        let (v, q) = (L::at(&b.v, g).plus(d), L::at(&b.q, g).plus(d));
+        let a = L::at(&b.k, g).nmad(q, L::at(loss, g).times(v));
+        let v = v.plus(a);
+        let q = q.plus(v);
+        v.put_at(&mut b.v, g);
+        q.put_at(&mut b.q, g);
+        listen::<L, BOTH>(b, u, one, g, a, q, v, to);
     }
 }
-dispatch! {
-    /// [`push`] for everything that pushed at the last sample, then
-    /// [`free_step`], in one pass over the voices. `loss` comes from
-    /// [`losses`]; the second hand and the hoop only count when asked for.
-    pub fn pushed_step(b: &mut Bank, loss: &[f32; N], phi: [&[f32; N]; 2], p: &Pushes, both: bool, hoop: bool) -> [f32; 3] = pushed_by_impl
-}
 
-/// What each voice loses per sample with a hand resting on the head, as a
-/// (negative) factor on its velocity.
-pub fn losses(b: &Bank, damp: f32) -> [f32; N] {
-    std::array::from_fn(|i| -(b.l[i] + damp * b.hand[i]))
-}
-
+/// Where the head is under the hands, and what is heard of it.
 #[inline(always)]
-fn step_impl<const FMA: bool>(b: &mut Bank, damp: f32) -> f32 {
-    let mut s = [0.0f32; PAIR];
-    for pair in 0..(b.used * LANES).div_ceil(PAIR).min(N / PAIR) {
-        let at = pair * PAIR;
-        for l in 0..PAIR {
-            let i = at + l;
-            let a = mad::<FMA>(-(b.l[i] + damp * b.hand[i]), b.v[i], -b.k[i] * b.q[i]);
-            b.v[i] += a;
-            b.q[i] += b.v[i];
-            s[l] = mad::<FMA>(b.c[i], a, mad::<FMA>(b.d[i], b.v[i], s[l]));
-        }
+#[allow(clippy::too_many_arguments)]
+fn listen<L: Lanes, const BOTH: bool>(b: &Block, u: &Under, one: usize, g: usize, a: L, q: L, v: L, to: &mut Sums<L>) {
+    let h = g % 2;
+    to[0][h] = L::at(&u.phi[one], g).mad(q, to[0][h]);
+    if BOTH {
+        to[1][h] = L::at(&u.phi[1 - one], g).mad(q, to[1][h]);
     }
-    s.iter().sum()
-}
-dispatch! {
-    /// [`free_step`] with no hand near: just the sound.
-    pub fn step(b: &mut Bank, damp: f32) -> f32 = step_impl
+    to[2][h] = L::at(&b.c, g).mad(a, L::at(&b.d, g).mad(v, to[2][h]));
 }
 
+/// One sample of one block with nothing owed to it, its `q` and `v` kept
+/// elsewhere.
 #[inline(always)]
-fn push_impl<const FMA: bool>(b: &mut Bank, shape: &[f32; N], force: f32) {
-    for i in 0..b.used.min(GROUPS) * LANES {
-        let d = shape[i] * force;
-        b.v[i] += d;
-        b.q[i] += d;
+pub fn free<L: Lanes, const BOTH: bool>(b: &Block, q: &mut [L; EIGHTS], v: &mut [L; EIGHTS], loss: &Row, u: &Under, one: usize, to: &mut Sums<L>) {
+    for g in 0..EIGHTS {
+        let a = L::at(&b.k, g).nmad(q[g], L::at(loss, g).times(v[g]));
+        v[g] = v[g].plus(a);
+        q[g] = q[g].plus(v[g]);
+        listen::<L, BOTH>(b, u, one, g, a, q[g], v[g], to);
     }
-}
-dispatch! {
-    /// Correct the sample just computed for a force along `shape`.
-    pub fn push(b: &mut Bank, shape: &[f32; N], force: f32) = push_impl
 }
 
 /// Σ (c + d)·b: what a unit force along `shape` adds to the sound at once.
-pub fn direct(b: &Bank, shape: &[f32; N]) -> f32 {
-    b.c.iter().zip(&b.d).zip(shape).map(|((c, d), s)| (c + d) * s).sum()
+pub fn direct<'a>(blocks: &[Block], shape: impl Iterator<Item = &'a Row>) -> f32 {
+    blocks.iter().zip(shape).map(|(b, s)| b.c.iter().zip(&b.d).zip(s).map(|((c, d), s)| (c + d) * s).sum::<f32>()).sum()
 }
 
-/// Put the groups that can no longer be heard to sleep. Voices are sorted
-/// by decay, so the tail goes quiet first.
-pub fn doze(b: &mut Bank, floor: f32) {
-    while b.awake > 0 {
-        let at = (b.awake - 1) * LANES;
+/// Put the groups that can no longer be heard to sleep; returns how many of
+/// the first `awake` are left. Voices are sorted by decay, so the tail goes
+/// quiet first.
+pub fn doze(blocks: &mut [Block], mut awake: usize, floor: f32) -> usize {
+    while awake > 0 {
+        let b = &mut blocks[(awake - 1) / EIGHTS];
+        let at = (awake - 1) % EIGHTS * LANES;
         let mut m = 0.0f32;
         for l in at..at + LANES {
             // Amplitudes: acceleration κq and √κ·v, velocity v and √κ·q.
@@ -317,12 +400,11 @@ pub fn doze(b: &mut Bank, floor: f32) {
         if m > floor {
             break;
         }
-        for l in at..at + LANES {
-            b.q[l] = 0.0;
-            b.v[l] = 0.0;
-        }
-        b.awake -= 1;
+        b.q[at..at + LANES].fill(0.0);
+        b.v[at..at + LANES].fill(0.0);
+        awake -= 1;
     }
+    awake
 }
 
 #[cfg(test)]
@@ -334,15 +416,14 @@ mod tests {
     fn a_voice_rings_at_the_pitch_and_for_the_time_asked() {
         let fs = 48_000.0;
         for (f, t60) in [(52.0, 2.0), (333.0, 0.5), (6000.0, 0.1)] {
-            let mut b = Bank::new();
-            b.tune(0, f, 6.91 / t60, 1.0, fs);
-            b.c[0] = 1.0;
-            b.wake();
+            let mut b = Block::row(1);
+            b[0].tune(0, f, 6.91 / t60, 1.0, fs);
+            b[0].c[0] = 1.0;
             set_tension(Simd::detect(), &mut b, 1.0);
-            b.v[0] = 1.0;
+            b[0].v[0] = 1.0;
             let mut out = vec![0.0f32; (fs * t60) as usize];
             for c in out.chunks_mut(RUN) {
-                ring(Simd::detect(), &mut b, 0.0, c);
+                ring(Simd::detect(), &mut b, 4, 0.0, c);
             }
             let ups: Vec<f64> = out.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, w)| i as f64 + f64::from(-w[0] / (w[1] - w[0]))).collect();
             let got = (ups.len() - 1) as f64 * fs / (ups[ups.len() - 1] - ups[0]);
@@ -359,34 +440,70 @@ mod tests {
     fn the_tightest_and_the_deadest_heads_are_stable() {
         for fs in [44_100.0, 48_000.0] {
             for alpha in [1.0, 300.0, 2500.0] {
-                let mut b = Bank::new();
-                for i in 0..N {
-                    b.tune(i, 0.43 * fs * (i + 1) as f64 / (N + 1) as f64, alpha, 1.0, fs);
-                    b.hand[i] = 1.0;
-                    b.c[i] = 1.0;
-                    b.v[i] = 1.0;
+                let n = 192;
+                let mut b = Block::row(n);
+                for i in 0..n {
+                    let (b, j) = (&mut b[i / WIDE], i % WIDE);
+                    b.tune(j, 0.43 * fs * (i + 1) as f64 / (n + 1) as f64, alpha, 1.0, fs);
+                    b.hand[j] = 1.0;
+                    b.c[j] = 1.0;
+                    b.v[j] = 1.0;
                 }
-                b.wake();
                 set_tension(Simd::detect(), &mut b, 1.6);
                 let mut x = [0.0f32; RUN];
                 for _ in 0..2000 {
                     x = [0.0; RUN];
-                    ring(Simd::detect(), &mut b, 0.004, &mut x);
+                    ring(Simd::detect(), &mut b, n / LANES, 0.004, &mut x);
                 }
                 assert!(x.iter().all(|v| v.is_finite() && v.abs() < 1e3), "alpha {alpha} at {fs}: {:?}", x[0]);
             }
         }
     }
 
+    /// One step of thirty-two samples ends where thirty-two of one do, and
+    /// is heard the same on the way.
+    #[test]
+    fn a_leap_is_as_good_as_a_walk() {
+        let mut a = Block::row(96);
+        for i in 0..96 {
+            let (b, j) = (&mut a[i / WIDE], i % WIDE);
+            b.tune(j, 45.0 * 1.063f64.powi(i as i32), 2.0 + 2.0 * i as f64, 0.8, 48_000.0);
+            b.hand[j] = 0.5;
+            // As loud as one another.
+            let w = b.kt[j].sqrt();
+            b.c[j] = 0.3 / w * (i as f32).cos();
+            b.d[j] = 0.3 * (i as f32).sin();
+            b.v[j] = (i as f32 * 0.7).sin();
+        }
+        set_tension(Simd::detect(), &mut a, 1.02);
+        let mut b = a.clone();
+        for damp in [0.0, 0.002] {
+            leap(Simd::detect(), &mut b, damp);
+            let (mut top, mut off) = (0.0f32, 0.0f32);
+            for _ in 0..200 {
+                let (mut x, mut y) = ([0.0f32; RUN], [0.0f32; RUN]);
+                ring(Simd::detect(), &mut a, 10, damp, &mut x);
+                run(Simd::detect(), &mut b, 10, damp, &mut y);
+                for (x, y) in x.iter().zip(&y) {
+                    top = top.max(x.abs());
+                    off = off.max((x - y).abs());
+                }
+            }
+            // A tenth of a second later the lowest ones are a few
+            // ten-thousandths of a radian off: a millionth of a cent.
+            assert!(off < 4e-4 * top, "off by {off} of {top}");
+        }
+    }
+
     #[test]
     fn both_compilations_agree() {
-        let mut a = Bank::new();
-        for i in 0..N {
-            a.tune(i, 50.0 + 37.0 * i as f64, 3.0 + i as f64, 0.8, 48_000.0);
-            a.c[i] = 0.3 / a.kt[i].sqrt();
-            a.v[i] = (i as f32 * 0.7).sin();
+        let mut a = Block::row(96);
+        for i in 0..96 {
+            let (b, j) = (&mut a[i / WIDE], i % WIDE);
+            b.tune(j, 50.0 + 77.0 * i as f64, 3.0 + i as f64, 0.8, 48_000.0);
+            b.c[j] = 0.3 / b.kt[j].sqrt();
+            b.v[j] = (i as f32 * 0.7).sin();
         }
-        a.wake();
         let mut b = a.clone();
         set_tension(Simd::Baseline, &mut a, 1.05);
         set_tension(Simd::detect(), &mut b, 1.05);
@@ -394,8 +511,8 @@ mod tests {
         for _ in 0..200 {
             x = [0.0; RUN];
             y = [0.0; RUN];
-            ring(Simd::Baseline, &mut a, 0.0, &mut x);
-            ring(Simd::detect(), &mut b, 0.0, &mut y);
+            ring(Simd::Baseline, &mut a, 9, 0.0, &mut x);
+            ring(Simd::detect(), &mut b, 9, 0.0, &mut y);
         }
         for (p, q) in x.iter().zip(&y) {
             assert!((p - q).abs() < 2e-3, "{p} {q}");

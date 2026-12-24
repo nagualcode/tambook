@@ -121,10 +121,11 @@ const LINES: usize = 16;
 const LENGTH: [f32; LINES] = [18.13, 21.79, 24.37, 27.91, 30.73, 33.17, 36.89, 39.43, 43.61, 47.03, 50.47, 54.59, 58.21, 62.87, 67.43, 73.09];
 const TURN: [f32; LINES] = [7.31, 5.17, 6.43, 4.27, 7.93, 5.81, 3.89, 6.97, 4.73, 8.29, 5.47, 7.57, 4.51, 6.11, 8.71, 3.61];
 const TURN_G: f32 = 0.55;
-/// Samples kept of each line, of its all-pass, of what comes in.
-const LINE: usize = 1 << 13;
-const PASS: usize = 1 << 10;
-const INPUT: usize = 1 << 14;
+/// The largest place, and the longest anything has to be remembered there,
+/// ms: what comes in, for its reflections; the swell.
+const LARGEST: f32 = 1.5;
+const INPUT: f32 = 203.0;
+const SWELLS: f32 = 125.0;
 /// Diffusers before the swell, ms; the right ones are a little longer.
 const DIFF: [f32; 4] = [4.77, 3.59, 12.73, 9.31];
 const DIFF_G: f32 = 0.62;
@@ -142,9 +143,15 @@ struct Track {
 }
 
 impl Track {
-    fn new(len: usize) -> Self {
-        debug_assert!(len.is_power_of_two());
+    /// Room to look back `ago` samples, and no more than that takes.
+    fn new(ago: usize) -> Self {
+        let len = (ago + RUN + 1).next_power_of_two();
         Self { buf: vec![0.0; len + RUN].into_boxed_slice(), mask: len - 1 }
+    }
+
+    /// The longest look back.
+    fn far(&self) -> usize {
+        self.mask - RUN
     }
 
     #[inline(always)]
@@ -175,8 +182,10 @@ struct AllPass {
 }
 
 impl AllPass {
-    fn new(cap: usize, len: usize) -> Self {
-        Self { past: Track::new(cap), len: len.clamp(RUN, cap - RUN) }
+    /// `len` samples, with room for `most`.
+    fn new(len: usize, most: usize) -> Self {
+        let past = Track::new(most.max(RUN));
+        Self { len: len.clamp(RUN, past.far()), past }
     }
 
     #[inline(always)]
@@ -203,6 +212,7 @@ struct Ear {
     moving: usize,
     way: f32,
     pace: f32,
+    /// At the last stroke of the clock, and what a sample adds to it.
     gain: [f32; 2],
     step: [f32; 2],
 }
@@ -253,6 +263,8 @@ pub struct Space {
     lines: Lines,
     ears: [Ear; EARS],
     rng: Rng,
+    /// Samples since the last [`Self::stir`].
+    since: usize,
     low_k: f32,
     high_k: f32,
     tail_low: [f32; 2],
@@ -276,14 +288,15 @@ impl Space {
     pub fn new(fs: f64) -> Self {
         let fs = fs as f32;
         let ms = |t: f32| (t * 0.001 * fs) as usize;
-        let side = |k: f32| DIFF.map(|t| AllPass::new(PASS, ms(t * k)));
-        let rough = |k: f32| ROUGH.map(|t| AllPass::new(PASS / 4, ms(t * k)));
+        let pass = |t: f32| AllPass::new(ms(t), ms(t));
+        let side = |k: f32| DIFF.map(|t| pass(t * k));
+        let rough = |k: f32| ROUGH.map(|t| pass(t * k));
         let mut s = Self {
             fs,
             simd: Simd::detect(),
             place: Place::Street,
             at: 0,
-            input: [Track::new(INPUT), Track::new(INPUT)],
+            input: [0, 1].map(|_| Track::new(ms(INPUT))),
             early: std::array::from_fn(|_| Early { ago: [RUN; 2], gain: [[0.0; 2]; 2] }),
             early_low: [[0.0; 2]; 2],
             early_k: [1.0; 2],
@@ -293,12 +306,12 @@ impl Space {
             cut_k: pole(95.0, fs),
             thin: 0.0,
             diff: [side(1.0), side(1.083)],
-            swell: [Track::new(INPUT), Track::new(INPUT)],
+            swell: [0, 1].map(|_| Track::new(ms(SWELLS))),
             swell_ago: [RUN; LINES],
             swell_gain: [0.0; LINES],
             lines: Lines {
-                past: std::array::from_fn(|_| Track::new(LINE)),
-                turn: std::array::from_fn(|_| AllPass::new(PASS, RUN)),
+                past: LENGTH.map(|t| Track::new(ms(t * LARGEST) + 1)),
+                turn: TURN.map(|t| AllPass::new(RUN, ms(t * LARGEST) + 1)),
                 len: [RUN; LINES],
                 low: [0.0; LINES],
                 high: [0.0; LINES],
@@ -312,6 +325,7 @@ impl Space {
             },
             ears: [Ear { line: 0, pos: [RUN; 2], home: [RUN; 2], reach: 0, moving: 0, way: 0.0, pace: 0.0, gain: [1.0; 2], step: [0.0; 2] }; EARS],
             rng: Rng::new(1),
+            since: 0,
             low_k: pole(260.0, fs),
             high_k: pole(3200.0, fs),
             tail_low: [0.0; 2],
@@ -337,7 +351,7 @@ impl Space {
             for m in 0..2 {
                 let side = m as f32 * 2.0 - 1.0;
                 let hear = g * (0.62 + 0.38 * side * bearing);
-                e.ago[m] = ms(t + 0.32 * (1.0 - side * bearing)).clamp(RUN, INPUT - RUN);
+                e.ago[m] = ms(t + 0.32 * (1.0 - side * bearing)).clamp(RUN, self.input[0].far());
                 e.gain[m] = [hear * (1.0 - from) * 2.0, hear * from * 2.0].map(|x| x * 0.71);
             }
         }
@@ -354,12 +368,12 @@ impl Space {
         let norm = (0..LINES).map(|i| curve(along(i)).powi(2)).sum::<f32>().sqrt().recip() * (LINES as f32).sqrt();
         for i in 0..LINES {
             self.swell_gain[i] = 0.35 * norm * curve(along(i)) * sign(i);
-            self.swell_ago[i] = ms(s.before + s.spread * along(i)).clamp(RUN, INPUT - RUN);
+            self.swell_ago[i] = ms(s.before + s.spread * along(i)).clamp(RUN, self.swell[0].far());
         }
         let ln = &mut self.lines;
         for i in 0..LINES {
-            ln.len[i] = (ms(LENGTH[i] * s.size) | 1).clamp(2 * RUN, LINE - RUN);
-            ln.turn[i].len = (ms(TURN[i] * s.size.max(0.5)) | 1).clamp(RUN, PASS - RUN);
+            ln.len[i] = (ms(LENGTH[i] * s.size) | 1).clamp(2 * RUN, ln.past[i].far());
+            ln.turn[i].len = (ms(TURN[i] * s.size.max(0.5)) | 1).clamp(RUN, ln.turn[i].past.far());
             let secs = (ln.len[i] + ln.turn[i].len) as f32 / fs;
             let [low, mid, high] = s.t60.map(|t| 10f32.powf(-3.0 * secs / t));
             ln.mid[i] = mid;
@@ -413,11 +427,22 @@ impl Space {
         ln.ramp = [[1.0, 0.0]; LINES / 2];
         ln.ramp_step = [[0.0; 2]; LINES / 2];
         self.quiet = 0;
+        self.since = 0;
         self.asleep = true;
     }
 
-    /// Where everything that moves will be at the end of the next [`RUN`].
+    /// Where everything that moves will be at the end of the next [`RUN`],
+    /// after getting it to the end of the last.
     fn stir(&mut self) {
+        let gone = std::mem::take(&mut self.since) as f32;
+        for ear in &mut self.ears {
+            for (gain, step) in ear.gain.iter_mut().zip(ear.step) {
+                *gain = (*gain + step * gone).clamp(0.0, 1.0);
+            }
+        }
+        for (ramp, step) in self.lines.ramp.iter_mut().zip(&self.lines.ramp_step) {
+            *ramp = [ramp[0] + step[0] * gone, ramp[1] + step[1] * gone];
+        }
         let ln = &mut self.lines;
         // A few times a second, as far as a quarter of a turn either way.
         let slow = RUN as f32 / (0.07 * self.fs);
@@ -455,9 +480,9 @@ impl Space {
         }
     }
 
-    /// Add the place to `l`, `r`: at most [`RUN`] samples, `fresh` at the
-    /// start of every [`RUN`].
-    pub fn run(&mut self, l: &mut [f32], r: &mut [f32], amount: f32, fresh: bool) {
+    /// Add the place to `l`, `r`: at most [`RUN`] samples, `since` as many
+    /// since the clock last struck, which it does every [`RUN`].
+    pub fn run(&mut self, l: &mut [f32], r: &mut [f32], amount: f32, since: usize) {
         let heard = l.iter().chain(r.iter()).any(|x| x.abs() > 1e-7);
         if self.asleep {
             if !heard || amount <= 0.0 {
@@ -465,8 +490,10 @@ impl Space {
             }
             self.asleep = false;
             self.quiet = 0;
-        }
-        if fresh {
+            // As if it had been up since then.
+            self.stir();
+            self.since = since;
+        } else if since == 0 {
             self.stir();
         }
         let peak = stretch(self.simd, self, l, r, amount);
@@ -494,6 +521,8 @@ fn add<const FMA: bool>(to: &mut Run, x: &Run, g: f32) {
 fn stretch_impl<const FMA: bool>(s: &mut Space, l: &mut [f32], r: &mut [f32], amount: f32) -> f32 {
     let n = l.len().min(r.len()).min(RUN);
     let at = s.at;
+    let since = s.since;
+    s.since += n;
     s.input[0].write(at, &l[..n]);
     s.input[1].write(at, &r[..n]);
     // Reads end at the present: whatever lies past `n` is not used.
@@ -547,9 +576,8 @@ fn stretch_impl<const FMA: bool>(s: &mut Space, l: &mut [f32], r: &mut [f32], am
             let from = ln.past[ear.line].read(at, ear.pos[m]);
             let (g, step) = (0.8 * sign(ear.line + 2 * m) * ear.gain[m], 0.8 * sign(ear.line + 2 * m) * ear.step[m]);
             for k in 0..RUN {
-                to[k] = mad::<FMA>(from[k], g + step * (k + 1) as f32, to[k]);
+                to[k] = mad::<FMA>(from[k], g + step * (since + k + 1) as f32, to[k]);
             }
-            ear.gain[m] = (ear.gain[m] + ear.step[m] * n as f32).clamp(0.0, 1.0);
         }
     }
     for i in 0..LINES {
@@ -595,12 +623,11 @@ fn stretch_impl<const FMA: bool>(s: &mut Space, l: &mut [f32], r: &mut [f32], am
         let ([c, d], [dc, dd]) = (ln.ramp[p], ln.ramp_step[p]);
         let (a, b) = (x[i], x[j]);
         for k in 0..RUN {
-            let t = (k + 1) as f32;
+            let t = (since + k + 1) as f32;
             let (c, d) = (0.25 * (c + dc * t), 0.25 * (d + dd * t));
             x[i][k] = c * a[k] - d * b[k];
             x[j][k] = d * a[k] + c * b[k];
         }
-        ln.ramp[p] = [c + dc * n as f32, d + dd * n as f32];
     }
     for i in 0..LINES {
         add::<FMA>(&mut x[i], s.swell[i & 1].read(at, s.swell_ago[i]), s.swell_gain[i]);

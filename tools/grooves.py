@@ -12,17 +12,21 @@ PPQ = 960
 FII, CXR, CX, BUZ, CXA, FI, RP, DB, RPM, DBA, RPA, DBM = 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47
 VL, RPR, VM, RUF, VH, F2M, BCR, F1M, DBR, FRM, VMU, ALL = 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59
 BC, BCA, TS, TO, TB, LR, LRA, TA, TF, LTO, LTS, LTB, SUR = 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 35
+AL, ALM, AH, BL, BLA, AHM, TRH, TRO = 72, 73, 74, 75, 76, 77, 80, 81
 random.seed(1979)
 
 class Song:
     def __init__(self, bpm, swing=1.0, steps=16, beat=4):
-        self.bpm, self.swing, self.ev, self.bar, self.steps, self.beat = bpm, swing, [], 0, steps, beat
+        self.bpm, self.swing, self.ev, self.bar, self.steps, self.beat, self.held = bpm, swing, [], 0, steps, beat, []
     def early(self, s):
         if self.beat == 3: return (0, -.012, -.020)[s % 3]*self.swing
         return (0, .004, -.030, -.024)[s % 4]*self.swing
     def hit(self, bar, step, note, vel):
         beats = (bar*self.steps+step)/self.beat+self.early(int(step)) if step == int(step) else (bar*self.steps+step)/self.beat
         t = max(0, beats*PPQ+random.gauss(0, .0016*self.bpm/60*PPQ)); self.ev.append((int(t), note, max(1, min(127, int(vel+random.gauss(0, 3))))))
+    def hold(self, bar, bars, note, vel=100):
+        """A key of the group, down for so many bars."""
+        self.held.append((int(bar*4*PPQ), int((bar+bars)*4*PPQ)-10, note, vel))
     def row(self, bar, note, pattern, loud=100, soft=52, accent=None):
         """x loud, o middling, . soft, - nothing; X accent on another key"""
         p = pattern.replace(' ', '')
@@ -39,6 +43,7 @@ class Song:
             while n: b.append(n & 127 | 128); n >>= 7
             return bytes(reversed(b))
         msgs = [(t, 1, bytes([0x99, n, v])) for t, n, v in ev]+[(t+PPQ//8, 0, bytes([0x89, n, 0])) for t, n, v in ev]
+        msgs += [(a, 1, bytes([0x99, n, v])) for a, z, n, v in self.held]+[(z, 0, bytes([0x89, n, 0])) for a, z, n, v in self.held]
         out += b'\0\xff\x03'+var(len(name))+name.encode()+b'\0\xff\x51\x03'+struct.pack('>I', int(60e6/self.bpm))[1:]
         out += b'\0\xff\x58\x04'+bytes([12, 3, 24, 8] if self.beat == 3 else [4, 2, 24, 8])
         for t, _, m in sorted(msgs): out += var(t-last)+m; last = t
@@ -112,10 +117,19 @@ def um_a_um():
     def go(note, vels, gap): 
         nonlocal t
         for v in vels: s.hit(0, t, note, v); t += gap
-    for n, g in [(FII, 6), (F2M, 4), (FI, 6), (F1M, 4), (DB, 4), (DBA, 4), (DBM, 3), (DBR, 3), (VL, 4), (VM, 4), (VH, 4), (RP, 3), (RPA, 3), (RPM, 3), (RPR, 3), (RUF, 3), (BC, 3), (BCA, 3), (CX, 3), (CXA, 3), (CXR, 3), (BUZ, 3), (TO, 3), (TS, 3), (TB, 4), (TF, 3)]: go(n, (62, 104), g)
+    for n, g in [(FII, 6), (F2M, 4), (FI, 6), (F1M, 4), (DB, 4), (DBA, 4), (DBM, 3), (DBR, 3), (VL, 4), (VM, 4), (VH, 4), (RP, 3), (RPA, 3), (RPM, 3), (RPR, 3), (RUF, 3), (BC, 3), (BCA, 3), (CX, 3), (CXA, 3), (CXR, 3), (BUZ, 3), (TO, 3), (TS, 3), (TB, 4), (TF, 3), (AL, 4), (AH, 4), (ALM, 3), (AHM, 3), (TRO, 6), (TRH, 3), (BL, 3), (BLA, 3)]: go(n, (62, 104), g)
     return s, 'Um a Um', 'every key, softly and then not'
+
+def roda():
+    """For the presets called Rhythm: whole parts, one key each."""
+    s = Song(104)
+    s.hold(0, 1, 37)  # the call
+    for bar, bars, n in [(1, 4, 36), (5, 3.5, 38), (8.5, .5, 41), (9, 3.5, 40), (12.5, .5, 45)]: s.hold(bar, bars, n)
+    for i, n in enumerate((59, 57, 60, 55)): s.hold(13+i, 4-i, n)  # one section at a time
+    s.hold(17, 3, 40); s.hold(20, .5, 43); s.hold(20.5, 2, 40); s.hold(22, .25, 42); s.hold(22.5, 2, 47)
+    return s, 'Roda', 'the keys of a rhythm: call, parts, fills, sections, break, end'
 
 if __name__ == '__main__':
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'grooves')
-    for f in (ladeira, rua, candeal, doze, virada, um_a_um):
-        s, name, what = f(); s.save(os.path.join(here, name+'.mid'), name); print(f'{name}: {what}, {len(s.ev)} notes')
+    for f in (ladeira, rua, candeal, doze, virada, um_a_um, roda):
+        s, name, what = f(); s.save(os.path.join(here, name+'.mid'), name); print(f'{name}: {what}, {len(s.ev)+len(s.held)} notes')

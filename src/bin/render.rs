@@ -2,7 +2,9 @@
 //!
 //! ```text
 //! tambook-render one  <out.wav> <instrument> <stroke> <velocity> [seconds] [air] [seed]
-//! tambook-render midi <out.wav> <in.mid> [preset] [parameter=value …] [tail=s] [rate=Hz] [block=samples]
+//! tambook-render midi <out.wav> <in.mid> [preset] [parameter=value …] [tail=s] [rate=Hz] [block=samples] [runs=n]
+//! tambook-render roda <out.wav> <beats:key,beats:key …> <preset> [bpm=…] [the same]
+//! tambook-render place <out.wav> <studio|street|square|court> [in.wav] [seconds]
 //! tambook-render dump <instrument> <stroke> <blows> [inches depth head head pitch]
 //! ```
 use tambook::dsp::design::*;
@@ -38,10 +40,19 @@ fn dump(k: Kind, st: Stroke, blows: usize, other: &[String]) {
         };
     }
     let d = &Design::new(k, sp);
-    let t = touch(k, st);
+    let t = touch(d, st);
     let mut r = Rng::new(99);
     let list = |f: &dyn Fn(&Voice) -> f64| -> String { d.voices.iter().map(|v| format!("{:.6e}", f(v))).collect::<Vec<_>>().join(",") };
-    print!("{{\"f\":[{}],\"alpha\":[{}],\"alpha_out\":[{}],\"alpha_air\":[{}],\"far\":[{}],\"near\":[{}],\"part\":[{}],\"blows\":[", list(&|v| v.f), list(&|v| v.alpha), list(&|v| v.alpha_out), list(&|v| v.alpha_air), list(&|v| v.far), list(&|v| v.near), list(&|v| v.part as usize as f64));
+    print!(
+        "{{\"f\":[{}],\"alpha\":[{}],\"alpha_out\":[{}],\"alpha_air\":[{}],\"far\":[{}],\"near\":[{}],\"part\":[{}],\"blows\":[",
+        list(&|v| v.f),
+        list(&|v| v.alpha),
+        list(&|v| v.alpha_out),
+        list(&|v| v.alpha_air),
+        list(&|v| v.far),
+        list(&|v| v.near),
+        list(&|v| v.part as usize as f64)
+    );
     for b in 0..blows {
         let rr = (t.at + t.wander * f64::from(r.gauss())).abs().min(0.97);
         let th = 0.45 + 0.3 * f64::from(r.gauss());
@@ -74,7 +85,7 @@ fn one(a: &[String]) {
     let mut out = vec![0.0f32; (secs * fs) as usize];
     let t0 = std::time::Instant::now();
     for c in out.chunks_mut(32) {
-        dr.play(c, true);
+        dr.play(c, Some(0));
     }
     let el = t0.elapsed().as_secs_f64();
     let peak = out.iter().fold(0.0f32, |m, x| m.max(x.abs()));
@@ -82,8 +93,9 @@ fn one(a: &[String]) {
     write(&a[0], fs, &[&out]);
 }
 
-/// Notes of a standard MIDI file: (seconds, note, velocity).
-fn read_midi(path: &str) -> Vec<(f64, u8, f32)> {
+/// Notes of a standard MIDI file, (seconds, note, velocity, 0 for up), and
+/// the tempo it starts at.
+fn read_midi(path: &str) -> (Vec<(f64, u8, f32)>, f64) {
     let b = std::fs::read(path).expect("midi file");
     let u16_at = |i: usize| u32::from(b[i]) << 8 | u32::from(b[i + 1]);
     let u32_at = |i: usize| u16_at(i) << 16 | u16_at(i + 2);
@@ -119,13 +131,11 @@ fn read_midi(path: &str) -> Vec<(f64, u8, f32)> {
                 s = run;
             }
             match s & 0xf0 {
-                0x90 => {
-                    if b[i + 1] > 0 {
-                        notes.push((t, b[i], b[i + 1]));
-                    }
+                0x80 | 0x90 => {
+                    notes.push((t, b[i], if s & 0xf0 == 0x90 { b[i + 1] } else { 0 }));
                     i += 2;
                 }
-                0x80 | 0xa0 | 0xb0 | 0xe0 => i += 2,
+                0xa0 | 0xb0 | 0xe0 => i += 2,
                 0xc0 | 0xd0 => i += 1,
                 _ => {
                     let meta = if s == 0xff {
@@ -157,25 +167,54 @@ fn read_midi(path: &str) -> Vec<(f64, u8, f32)> {
     };
     let mut out: Vec<_> = notes.into_iter().map(|(t, n, v)| (secs(t), n, f32::from(v) / 127.0)).collect();
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
-    out
+    let us = tempi.iter().rfind(|t| t.0 == 0).map_or(500_000.0, |t| t.1);
+    (out, 6e7 / us)
 }
 
 /// A MIDI file through the whole plug-in's engine. Anything before the
 /// ceiling is linear in `output`, so `output=-20` shows how hard it works.
 fn midi(a: &[String]) {
+    let (notes, bpm) = read_midi(&a[1]);
+    perform(&a[0], &a[1], &notes, bpm, &a[2..]);
+}
+
+/// Keys held one after another, each until the next: `0:36,16:38,30:41,32:47`.
+/// `+` keeps the one before down as well.
+fn roda(a: &[String]) {
+    let bpm: f64 = a[2..].iter().find_map(|w| w.strip_prefix("bpm=")).map_or_else(|| tambook::dsp::roda::RHYTHMS.iter().find(|r| r.name.eq_ignore_ascii_case(&a[2])).map_or(100.0, |r| f64::from(r.bpm)), |b| b.parse().unwrap());
+    let mut notes: Vec<(f64, u8, f32)> = Vec::new();
+    let mut down: Vec<u8> = Vec::new();
+    for w in a[1].split(',') {
+        let (at, key) = w.split_once(':').expect("beats:key");
+        let at = at.parse::<f64>().unwrap() * 60.0 / bpm;
+        if !key.starts_with('+') {
+            notes.extend(down.drain(..).map(|k| (at, k, 0.0)));
+        }
+        let key: u8 = key.trim_start_matches('+').parse().unwrap();
+        if key > 0 {
+            notes.push((at, key, 0.8));
+            down.push(key);
+        }
+    }
+    let rest: Vec<String> = a[2..].iter().filter(|w| !w.starts_with("bpm=")).cloned().collect();
+    perform(&a[0], &a[2], &notes, bpm, &rest);
+}
+
+fn perform(out: &str, what: &str, notes: &[(f64, u8, f32)], bpm: f64, set: &[String]) {
     use tambook::dsp::engine::Engine;
+    use tambook::dsp::roda::Song;
     use tambook::params::{BlocoParams, key_id};
     use truce::prelude::*;
-    let notes = read_midi(&a[1]);
     let params = BlocoParams::new();
-    let (mut tail, mut fs, mut block) = (3.0f64, 48_000.0f64, 256usize);
-    for w in &a[2..] {
+    let (mut tail, mut fs, mut block, mut runs) = (3.0f64, 48_000.0f64, 256usize, 1usize);
+    for w in set {
         if let Some((k, v)) = w.split_once('=') {
             let v: f64 = v.parse().expect("a number");
             match k {
                 "tail" => tail = v,
                 "rate" => fs = v,
                 "block" => block = v as usize,
+                "runs" => runs = v as usize,
                 _ => params.set_plain(key_id(k).unwrap_or_else(|| panic!("no parameter called {k}")).into(), v),
             }
         } else {
@@ -186,31 +225,67 @@ fn midi(a: &[String]) {
         }
     }
     let c = params.controls();
-    let mut e = Engine::new(fs);
-    e.set_up(&c);
     let n = ((notes.last().map_or(0.0, |x| x.0) + tail) * fs) as usize;
     let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
-    let mut next = 0;
-    let t0 = std::time::Instant::now();
-    let mut worst = 0.0f64;
-    let mut at = 0;
-    while at < n {
-        let len = block.min(n - at);
-        let b0 = std::time::Instant::now();
-        while next < notes.len() && notes[next].0 * fs < (at + len) as f64 {
-            e.note_on(notes[next].1, notes[next].2, (notes[next].0 * fs) as u32 - at as u32);
-            next += 1;
+    // Played over and over, the quickest time of each block is its own; the
+    // rest is somebody else's.
+    let mut took = vec![f64::MAX; n.div_ceil(block)];
+    for _ in 0..runs {
+        let mut e = Engine::new(fs);
+        e.set_up(&c);
+        let mut next = 0;
+        for (at, took) in (0..n).step_by(block).zip(&mut took) {
+            let len = block.min(n - at);
+            let b0 = std::time::Instant::now();
+            let beats = at as f64 / fs * bpm / 60.0;
+            e.begin(&c, Song { playing: true, beats, bar: 4.0 * (beats / 4.0).floor(), bpm });
+            while next < notes.len() && notes[next].0 * fs < (at + len) as f64 {
+                let (t, note, v) = notes[next];
+                let wait = (t * fs) as u32 - at as u32;
+                if v > 0.0 {
+                    e.note_on(note, v, wait)
+                } else {
+                    e.note_off(note, wait)
+                }
+                next += 1;
+            }
+            e.process(&c, &mut l[at..at + len], &mut r[at..at + len]);
+            *took = took.min(b0.elapsed().as_secs_f64());
         }
-        e.process(&c, &mut l[at..at + len], &mut r[at..at + len]);
-        worst = worst.max(b0.elapsed().as_secs_f64() * fs / len as f64);
-        at += len;
     }
-    let el = t0.elapsed().as_secs_f64();
+    let el: f64 = took.iter().sum();
+    let worst = took.iter().fold(0.0f64, |m, t| m.max(*t)) * fs / block as f64;
     let peak = l.iter().chain(&r).fold(0.0f32, |m, x| m.max(x.abs()));
     let rms = (l.iter().chain(&r).map(|x| f64::from(*x).powi(2)).sum::<f64>() / (2 * n) as f64).sqrt();
     let secs = n as f64 / fs;
-    eprintln!("{}: {secs:.1} s in {el:.2} s ({:.1}x real time, worst block {:.0}% of its time), peak {:.1} dBFS, rms {:.1} dBFS", a[1], secs / el, worst * 100.0, 20.0 * f64::from(peak).log10(), 20.0 * rms.log10());
-    write(&a[0], fs, &[&l, &r]);
+    eprintln!("{what}: {secs:.1} s in {el:.2} s ({:.1}x real time, worst block {:.0}% of its time), peak {:.1} dBFS, rms {:.1} dBFS", secs / el, worst * 100.0, 20.0 * f64::from(peak).log10(), 20.0 * rms.log10());
+    write(out, fs, &[&l, &r]);
+}
+
+/// What a place adds to an impulse every four seconds, or to a file.
+fn place(a: &[String]) {
+    use tambook::dsp::{bank::RUN, space::*};
+    let fs = 48_000usize;
+    let p = PLACES.into_iter().find(|p| format!("{p:?}").eq_ignore_ascii_case(&a[1])).expect("a place");
+    let (mut l, mut r) = if let Some(f) = a.get(2).filter(|f| f.ends_with(".wav")) {
+        let x: Vec<f32> = hound::WavReader::open(f).expect("wav").into_samples::<f32>().map(Result::unwrap).collect();
+        (x.iter().step_by(2).copied().collect::<Vec<_>>(), x.iter().skip(1).step_by(2).copied().collect::<Vec<_>>())
+    } else {
+        let n = fs * a.get(2).map_or(60, |s| s.parse().unwrap());
+        let x: Vec<f32> = (0..n).map(|k| if k % (4 * fs) == 64 { 1.0 } else { 0.0 }).collect();
+        (x.clone(), x)
+    };
+    let dry = [l.clone(), r.clone()];
+    let mut s = Space::new(fs as f64);
+    s.clear();
+    s.go(p);
+    for (x, y) in l.chunks_mut(RUN).zip(r.chunks_mut(RUN)) {
+        s.run(x, y, 1.0, 0);
+    }
+    for (wet, dry) in [&mut l, &mut r].into_iter().zip(&dry) {
+        wet.iter_mut().zip(dry).for_each(|(w, d)| *w -= d);
+    }
+    write(&a[0], fs as f64, &[&l, &r]);
 }
 
 fn main() {
@@ -219,6 +294,8 @@ fn main() {
     match a.get(1).map(String::as_str) {
         Some("one") => one(&a[2..]),
         Some("midi") => midi(&a[2..]),
+        Some("roda") => roda(&a[2..]),
+        Some("place") => place(&a[2..]),
         Some("dump") => dump(kind(&a[2]), stroke(&a[3]), a[4].parse().unwrap(), &a[5..]),
         _ => eprintln!("see the top of src/bin/render.rs"),
     }
