@@ -433,6 +433,8 @@ struct BlocoUi {
     chosen: usize,
     /// The presets are open.
     open: bool,
+    /// The preset all this started from, whatever has been done to it since.
+    came: Option<usize>,
     infos: Vec<ParamInfo>,
     /// Energy last seen in each section, and what the figure makes of it.
     last: [f32; SECTIONS],
@@ -447,7 +449,7 @@ struct BlocoUi {
 impl Default for BlocoUi {
     fn default() -> Self {
         let still = players::Pose { hand: 1.0, ..Default::default() };
-        Self { dressed: false, chosen: 4, open: false, infos: Vec::new(), last: [0.0; SECTIONS], pose: [still; SECTIONS], pulse: 0.0, hint: None, epoch: None, before: 0.0 }
+        Self { dressed: false, chosen: 4, open: false, came: None, infos: Vec::new(), last: [0.0; SECTIONS], pose: [still; SECTIONS], pulse: 0.0, hint: None, epoch: None, before: 0.0 }
     }
 }
 
@@ -776,13 +778,14 @@ impl BlocoUi {
         // Presets.
         let lib = presets::library();
         let cur = self.current(ctx);
+        self.came = cur.or(self.came);
         let r = plan.preset;
         let side = 34.0 * u;
         for (left, step) in [(true, lib.len() - 1), (false, 1)] {
             let b = if left { at(r.left(), r.top(), side, r.height()) } else { at(r.right() - side, r.top(), side, r.height()) };
             let resp = ui.interact(b, ui.id().with(("step", left)), Sense::click());
             if resp.clicked() {
-                self.load(ctx, &lib[cur.map_or(0, |c| (c + step) % lib.len())]);
+                self.load(ctx, &lib[self.came.map_or(0, |c| (c + step) % lib.len())]);
             }
             let (c, h) = (b.center(), 6.5 * u);
             let d = if left { -1.0 } else { 1.0 };
@@ -793,8 +796,13 @@ impl BlocoUi {
         if resp.clicked() {
             self.open = !self.open;
         }
-        let name = cur.map_or("Edited", |i| lib[i].name.as_str());
-        text(ui.painter(), mid.center(), Align2::CENTER_CENTER, name, plan.name(21.0), if resp.hovered() || self.open { pg.accent } else { pg.bar_text }, mid.width());
+        // With a star, once somebody has moved.
+        let name = match (cur, self.came) {
+            (Some(i), _) => lib[i].name.clone(),
+            (None, Some(i)) => format!("{} *", lib[i].name),
+            (None, None) => "Edited".into(),
+        };
+        text(ui.painter(), mid.center(), Align2::CENTER_CENTER, &name, plan.name(21.0), if resp.hovered() || self.open { pg.accent } else { pg.bar_text }, mid.width());
         self.tools(ui, ctx, plan, pg);
     }
 

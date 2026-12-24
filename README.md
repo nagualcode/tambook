@@ -160,7 +160,7 @@ They live inside the plug-in (touch the name at the top), not in your DAW's brow
 | Kit | Um de Cada, Fundão, Lata, Trovão |
 | **Rhythm** | Samba-Reggae (likes 112 bpm), Pixote (104), Tamanquinho (98), Samba Afro (96), Ijexá (82), Samba de Roda (94), Pagodão (116), Samba Duro (108), Reggae-Samba (84), Fricote (126), Marcha-Afro 2/4 (93), Samba de Caboclo (110) |
 
-Changing preset stops the bloco that is playing. Another one turns the corner.
+Changing preset stops the bloco that is playing. Another one turns the corner. Move anything and the name gets a star; the list remembers where you started, for when you have gone too far.
 
 ## The grooves
 
@@ -187,7 +187,7 @@ The sixteenths are not even: the third and fourth of each beat come a little ear
 
 **Does it sound like the real thing?** Averaged over ten bands, most strokes are two to three decibels away from the recordings they were measured against; the caixa and the virado are four and five, and the table shows where. Some of those recordings are of Brazilian drums. None is of *those* drums in *that* street. [The record](docs/ACOUSTICS.md) says exactly what was compared with what. If you can record one stroke at a time in Salvador, we would like to hear from you.
 
-**It is using a lot of processor.** You have hired ninety drummers. Thirty-five of them take about a twentieth of one core; one of each, less than a hundredth. Send somebody home.
+**It is using a lot of processor.** You have hired ninety drummers. Thirty-five of them take about a twentieth of one core; one of each, about a hundredth. Send somebody home.
 
 **Can I have each section on its own output?** Not yet. It is on the [roadmap](ROADMAP.md). For now, one instance per section works, and the players do not mind.
 

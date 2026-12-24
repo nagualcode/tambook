@@ -5,7 +5,7 @@
 //! tambook-render midi <out.wav> <in.mid> [preset] [parameter=value …] [tail=s] [rate=Hz] [block=samples] [runs=n]
 //! tambook-render roda <out.wav> <beats:key,beats:key …> <preset> [bpm=…] [the same]
 //! tambook-render place <out.wav> <studio|street|square|court> [in.wav] [seconds]
-//! tambook-render dump <instrument> <stroke> <blows> [inches depth head head pitch]
+//! tambook-render dump <instrument> <stroke> <blows> [inches metres head head pitch]
 //! ```
 use tambook::dsp::design::*;
 use tambook::dsp::drum::*;
@@ -18,7 +18,7 @@ fn stroke(s: &str) -> Stroke {
     [Stroke::Open, Stroke::Accent, Stroke::Muted, Stroke::Rim, Stroke::Buzz, Stroke::Slap, Stroke::Bass].into_iter().find(|k| format!("{k:?}").eq_ignore_ascii_case(s)).unwrap_or_else(|| panic!("no stroke called {s}"))
 }
 /// The voices of an instrument and the shapes of a few blows, for tools/ddsp_fit.py.
-/// The drum can be another one: `inches depth head head pitch` after the count.
+/// The drum can be another one: `inches metres head head pitch` after the count.
 fn dump(k: Kind, st: Stroke, blows: usize, other: &[String]) {
     use tambook::dsp::{acoustics::*, rng::Rng, strike::touch};
     let head = |n: &str| match n {

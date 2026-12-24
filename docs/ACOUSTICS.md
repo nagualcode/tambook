@@ -305,7 +305,19 @@ sound was finished; now is the same sound, see below [MEASURED]:
 | Marcha-Afro 2/4, playing by itself | 42 | 11.0 | 7.6 | 31% → 19% |
 | Ijexá, playing by itself | 24 | 4.6 | 2.9 | 17% → 9% |
 
-SPEEDS
+And on the machines that build the releases, the first three playing
+`grooves/Ladeira.mid`; in brackets, the worst block [MEASURED]:
+
+| Preset | Linux | Windows | Mac (M1) |
+|---|---|---|---|
+| Um de Cada | 1.0 (8%) | 0.8 (7%) | 1.4 (11%) |
+| Ladeira | 3.1 (11%) | 2.6 (10%) | 4.5 (17%) |
+| Arrastão | 7.4 (23%) | 5.8 (18%) | 10.3 (31%) |
+| Samba-Reggae | 3.5 (8%) | 3.0 (7%) | 5.0 (12%) |
+| Marcha-Afro 2/4 | 4.8 (12%) | 3.9 (10%) | 6.7 (16%) |
+
+The Mac is a virtual one with noisy neighbours: read its column as the least a
+Mac will do. Version 0.1.0 took 9% there for Ladeira, in blocks of 256.
 
 Memory: 2.3 MB for the whole engine (4.3 before). Solving every drum when the
 plug-in is first loaded: 70 ms on two cores (150 before). A frame of the

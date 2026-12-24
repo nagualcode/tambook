@@ -32,7 +32,7 @@ pub(super) fn presets(ui: &mut egui::Ui, ctx: &Ctx, me: &mut BlocoUi, plan: &Pla
     let cur = me.current(ctx);
     // What is said of the one under the hand, or of the one playing; and the
     // corner the shorter list leaves free, to say it in.
-    let mut told = cur;
+    let mut told = me.came;
     let mut corner = Rect::NOTHING;
     for (list, from, cw, n, title, sub) in [(kits, 0.0, kit_w, kit_cols, "Kits", "one key, one blow"), (groups, kit_cols as f32 * kit_w, group_w, cols - kit_cols, "Rhythms", "one key, one whole part")] {
         let x = inner.left() + from;
@@ -60,7 +60,8 @@ pub(super) fn presets(ui: &mut egui::Ui, ctx: &Ctx, me: &mut BlocoUi, plan: &Pla
             let pt = ui.painter();
             let back = if on {
                 pg.accent
-            } else if resp.hovered() {
+            } else if resp.hovered() || me.came == Some(i) {
+                // Or it is where all this came from.
                 mix(pg.well, pg.accent, 0.35)
             } else {
                 pg.well
