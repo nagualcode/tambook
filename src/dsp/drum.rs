@@ -337,8 +337,10 @@ impl Drum {
             }
             let part = &mut buf[done..done + next];
             let touching = self.hands[0].busy || self.hands[1].busy || self.knock.left > 0 || self.grain.left > 0;
-            if touching || (self.snare.is_some() && self.bank.awake > 0) {
+            if self.snare.is_some() && (touching || self.bank.awake > 0) {
                 self.by_sample(damp, part);
+            } else if touching {
+                self.touched(damp, part);
             } else if self.bank.awake > 0 {
                 bank::ring(self.simd, &mut self.bank, damp, part);
             }
@@ -371,6 +373,32 @@ impl Drum {
         }
     }
 
+    /// Something is on the head. Forces are applied to the voices at the
+    /// start of the next sample, together with it; the sound of them is
+    /// added at once.
+    fn touched(&mut self, damp: f32, out: &mut [f32]) {
+        let patience = (0.0012 * self.fs) as u32;
+        let Self { bank, hands, phi, push, hoop, gritty, knock, grain, direct, hoop_direct, gritty_direct, simd, .. } = self;
+        let mut p = bank::Pushes { shape: [&push[0], &push[1], hoop, gritty], force: [0.0; 4] };
+        for o in out {
+            let [u0, u1, mut s] = bank::pushed_step(*simd, bank, damp, phi, &p);
+            for (h, u) in [u0, u1].into_iter().enumerate() {
+                p.force[h] = if hands[h].busy { hands[h].meet(u, patience) } else { 0.0 };
+                s += p.force[h] * direct[h];
+            }
+            p.force[2] = knock.tick();
+            p.force[3] = grain.tick();
+            s += p.force[2] * *hoop_direct + p.force[3] * *gritty_direct;
+            *o += s;
+        }
+        for (shape, force) in p.shape.into_iter().zip(p.force) {
+            if force != 0.0 {
+                bank::push(*simd, bank, shape, force);
+            }
+        }
+    }
+
+    /// The same with wires underneath, who have to be asked after each push.
     fn by_sample(&mut self, damp: f32, out: &mut [f32]) {
         let dt = (1.0 / self.fs) as f32;
         let inv = self.fs as f32;
@@ -393,12 +421,12 @@ impl Drum {
                 s = bank::step(self.simd, &mut self.bank, damp);
             }
             if self.knock.left > 0 {
-                let f = self.knock.next();
+                let f = self.knock.tick();
                 bank::push(self.simd, &mut self.bank, &self.hoop, f);
                 s += f * self.hoop_direct;
             }
             if self.grain.left > 0 {
-                let f = self.grain.next();
+                let f = self.grain.tick();
                 bank::push(self.simd, &mut self.bank, &self.gritty, f);
                 s += f * self.gritty_direct;
             }

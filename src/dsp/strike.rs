@@ -245,7 +245,7 @@ impl Knock {
     }
 
     #[inline]
-    pub fn next(&mut self) -> f32 {
+    pub fn tick(&mut self) -> f32 {
         if self.left == 0 {
             return 0.0;
         }
@@ -280,7 +280,7 @@ impl Grain {
     }
 
     #[inline]
-    pub fn next(&mut self) -> f32 {
+    pub fn tick(&mut self) -> f32 {
         if self.left == 0 {
             return 0.0;
         }

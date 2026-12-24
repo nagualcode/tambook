@@ -304,6 +304,7 @@ fn a_section_is_many_drums() {
     };
     let (one, eight) = (play(1.0), play(8.0));
     let (energy, top) = (eight.0 - one.0, eight.1 - one.1);
+    eprintln!("eight repiques against one: energy {energy:+.1} dB, peak {top:+.1} dB");
     assert!((3.0..13.0).contains(&energy), "energy of eight against one: {energy:+.1} dB (9 if nobody listens to anybody)");
     assert!(top < 15.0, "peak of eight against one: {top:+.1} dB (18 would be eight copies)");
 }
@@ -540,6 +541,9 @@ fn voices() {
             if f.is_empty() { "none".into() } else { format!("{} from {:.0} to {:.0} Hz", f.len(), f[0], f[f.len() - 1]) }
         };
         eprintln!("{:?}: low {}, high {}, under {}, shell {}", d.kind, of(Part::Low), of(Part::High), of(Part::Under), of(Part::Shell));
+        let mut low: Vec<_> = d.voices.iter().filter(|v| v.part == Part::Low).collect();
+        low.sort_by(|a, b| a.f.total_cmp(&b.f));
+        eprintln!("  tension {:.0} N/m, waves at {:.0} m/s: {}", d.tension, d.wave, low.iter().take(14).map(|v| format!("({},·) {:.0} Hz {:.2} s", v.m, v.f, 6.91 / v.alpha)).collect::<Vec<_>>().join("  "));
     }
 }
 

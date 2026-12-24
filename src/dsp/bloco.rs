@@ -141,7 +141,7 @@ fn balance(kind: Kind) -> f32 {
         Kind::Repique => 0.0246,
         Kind::Bacurinha => 0.0286,
         Kind::Caixa => 0.0405,
-        Kind::Timbau => 0.0635,
+        Kind::Timbau => 0.0950,
     }
 }
 

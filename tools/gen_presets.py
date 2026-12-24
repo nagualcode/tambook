@@ -3,7 +3,7 @@
 
 A preset here is only what differs from the plug-in as it opens (the
 defaults in tools/gen_params.py); the files carry every value."""
-import os, shutil, uuid
+import os, shutil, unicodedata, uuid
 from gen_params import SEC
 SPACE = uuid.UUID('5b0c7d1e-3a52-4c9e-9f0e-0b10c0b10c00')
 BASE = {}
@@ -16,28 +16,30 @@ def each(names, **kw): return {f'{n}_{k}': v for n in names for k, v in kw.items
 PRESETS = [
  ('Street', 'Ladeira', 'Thirty-three people and thirty-seven drums, coming up a steep street between two rows of old houses.', {}),
  ('Street', 'Terça-feira', 'Tuesday night. Everybody came, and brought a cousin.',
-  each(ALL, players=8) | dict(virado_players=4, crowd=1.35, room=0.40, distance=0.60, glue=0.40, output=0.0)),
+  each(ALL, players=8) | dict(virado_players=4, crowd=1.35, room=0.40, distance=0.60, glue=0.40, output=0.5)),
  ('Street', 'Arrastão', 'Twelve of everything, heard from a first-floor window. Eighty-eight people do not land together.',
-  each(ALL, players=12) | dict(virado_players=4, crowd=1.8, room=0.48, distance=0.92, width=1.3, glue=0.45, place=2, output=2.0)),
+  each(ALL, players=12) | dict(virado_players=4, crowd=1.8, room=0.48, distance=0.92, width=1.3, glue=0.45, place=2, output=2.5)),
  ('Street', 'Praça', 'The bloco has stopped in the square and the church is answering.',
-  each(ALL, players=6) | dict(virado_players=3, place=2, room=0.55, distance=0.70, crowd=1.1, output=2.5)),
+  each(ALL, players=6) | dict(virado_players=3, place=2, room=0.55, distance=0.70, crowd=1.1, output=3.0)),
  ('Court', 'Candeal', 'Timbaus in front, bacurinhas on their shoulders, a rack of surdos behind.',
-  dict(place=3, room=0.30, distance=0.34, timbau_players=9, timbau_level=2.0, bacurinha_players=5, bacurinha_level=2.0, repique_players=3, repique_level=-3.0, virado_players=3, virado_level=1.5, fundo2_players=2, fundo1_players=2, dobra_players=2, dobra_level=-1.0, caixa_players=3, caixa_level=-3.0, timbau_loose=8.0, output=2.0)),
+  dict(place=3, room=0.30, distance=0.34, timbau_players=9, timbau_level=2.0, bacurinha_players=5, bacurinha_level=2.0, repique_players=3, repique_level=-3.0, virado_players=3, virado_level=1.5, fundo2_players=2, fundo1_players=2, dobra_players=2, dobra_level=-1.0, caixa_players=3, caixa_level=-3.0, timbau_loose=8.0, output=2.5)),
  ('Court', 'Quadra', 'Rehearsal under a tin roof. The neighbours have opinions.',
-  dict(place=3, room=0.52, distance=0.55, crowd=0.8, glue=0.42, output=-0.2) | each(SURDOS[:3], players=5) | dict(repique_players=8, caixa_players=6)),
+  dict(place=3, room=0.52, distance=0.55, crowd=0.8, glue=0.42, output=-0.0) | each(SURDOS[:3], players=5) | dict(repique_players=8, caixa_players=6)),
  ('Studio', 'Estúdio', 'Three of each, close microphones, and somebody with headphones being strict.',
-  each(ALL, players=3) | dict(virado_players=1, place=0, room=0.22, distance=0.16, crowd=0.55, width=0.9, glue=0.25, output=-2.0)),
+  each(ALL, players=3) | dict(virado_players=1, place=0, room=0.22, distance=0.16, crowd=0.55, width=0.9, glue=0.25, output=-1.7)),
  ('Studio', 'Fita', 'The same room through a tired compressor on the way to tape.',
-  each(ALL, players=4) | dict(virado_players=1, place=0, room=0.30, distance=0.24, crowd=0.75, width=0.75, glue=0.85, repique_attack=0.55, caixa_attack=0.6, bacurinha_attack=0.6, output=0.6)),
+  each(ALL, players=4) | dict(virado_players=1, place=0, room=0.30, distance=0.24, crowd=0.75, width=0.75, glue=0.85, repique_attack=0.55, caixa_attack=0.6, bacurinha_attack=0.6, output=-0.4)),
  ('Studio', 'Abafado', 'Towels on the heads. Short, dark, polite after ten at night.',
-  each(SURDOS, ring=0.32, attack=0.45) | each(HIGH, ring=0.45, attack=0.5) | each(ALL, players=3) | dict(virado_players=1, place=0, room=0.12, distance=0.20, crowd=0.6, output=2.0)),
+  each(SURDOS, ring=0.32, attack=0.45) | each(HIGH, ring=0.45, attack=0.5) | each(ALL, players=3) | dict(virado_players=1, place=0, room=0.12, distance=0.20, crowd=0.6, output=2.7)),
  ('Kit', 'Um de Cada', 'One of each, one player each: an ordinary kit made of extraordinary drums.',
-  each(ALL, players=1, side=0.0, loose=0.0) | dict(repique_side=0.25, caixa_side=-0.15, dobra_side=-0.25, virado_side=0.35, bacurinha_side=0.45, timbau_side=-0.4, place=0, room=0.20, distance=0.14, crowd=0.0, width=0.7, glue=0.15, output=2.8)),
+  each(ALL, players=1, side=0.0, loose=0.0) | dict(repique_side=0.25, caixa_side=-0.15, dobra_side=-0.25, virado_side=0.35, bacurinha_side=0.45, timbau_side=-0.4, place=0, room=0.20, distance=0.14, crowd=0.0, width=0.7, glue=0.15, output=3.4)),
  ('Kit', 'Fundão', 'Fundos tuned to the pavement, for speakers with something to prove.',
-  dict(fundo2_players=3, fundo2_tune=-5.0, fundo2_ring=1.9, fundo2_level=2.0, fundo1_players=3, fundo1_tune=-4.0, fundo1_ring=1.7, fundo1_level=1.0, dobra_tune=-3.0, dobra_ring=1.3, repique_players=2, caixa_players=2, bacurinha_players=2, timbau_players=2, virado_players=1, place=0, room=0.18, distance=0.30, crowd=0.4, glue=0.6, output=-0.7)),
+  dict(fundo2_players=3, fundo2_tune=-5.0, fundo2_ring=1.9, fundo2_level=2.0, fundo1_players=3, fundo1_tune=-4.0, fundo1_ring=1.7, fundo1_level=1.0, dobra_tune=-3.0, dobra_ring=1.3, repique_players=2, caixa_players=2, bacurinha_players=2, timbau_players=2, virado_players=1, place=0, room=0.18, distance=0.30, crowd=0.4, glue=0.6, output=-1.0)),
  ('Kit', 'Lata', 'Everything small, tight and cross. Drums the size of the cans they came from.',
-  each(SURDOS, tune=7.0, ring=0.35, attack=3.0) | each(HIGH, tune=5.0, ring=0.6, attack=2.5) | each(ALL, players=2) | dict(virado_players=1, place=0, room=0.25, distance=0.10, crowd=0.7, wires=0.12, glue=0.5, output=0.6)),
+  each(SURDOS, tune=7.0, ring=0.35, attack=3.0) | each(HIGH, tune=5.0, ring=0.6, attack=2.5) | each(ALL, players=2) | dict(virado_players=1, place=0, room=0.25, distance=0.10, crowd=0.7, wires=0.12, glue=0.5, output=0.9)),
 ]
+def plain(s): return unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode()  # file names travel better without accents
+
 if __name__ == '__main__':
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
     shutil.rmtree(os.path.join(root, 'factory'), ignore_errors=True)
@@ -45,7 +47,7 @@ if __name__ == '__main__':
     for cat, name, comment, diff in PRESETS:
         assert not set(diff)-set(BASE), set(diff)-set(BASE)
         v = BASE | diff; os.makedirs(os.path.join(root, 'factory', cat), exist_ok=True)
-        with open(os.path.join(root, 'factory', cat, name+'.preset'), 'w', encoding='utf-8') as f:
+        with open(os.path.join(root, 'factory', cat, plain(name)+'.preset'), 'w', encoding='utf-8') as f:
             f.write(f'uuid = "{uuid.uuid5(SPACE, name)}"\nname = "{name}"\ncategory = "{cat}"\nauthor = "Jardim Sonoro"\ncomment = "{comment}"\n\n[params]\n' + ''.join(f'{k} = {x}\n' for k, x in v.items()))
-        lines.append(f'    include_str!("../factory/{cat}/{name}.preset"),')
+        lines.append(f'    include_str!("../factory/{cat}/{plain(name)}.preset"),')
     open(os.path.join(root, 'src', 'preset_files.rs'), 'w', encoding='utf-8').write('\n'.join(lines+['];'])+'\n'); print(len(PRESETS), 'presets')

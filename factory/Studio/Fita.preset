@@ -77,4 +77,4 @@ crowd = 0.75
 wires = 0.45
 fist = 0.0
 glue = 0.85
-output = 0.6
+output = -0.4

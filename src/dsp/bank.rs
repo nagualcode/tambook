@@ -149,10 +149,8 @@ fn ring_impl<const FMA: bool>(b: &mut Bank, damp: f32, out: &mut [f32]) {
                 o[l] = mad::<FMA>(c[l], a, mad::<FMA>(d[l], v[l], o[l]));
             }
         }
-        for l in 0..LANES {
-            b.q[at + l] = q[l];
-            b.v[at + l] = v[l];
-        }
+        b.q[at..at + LANES].copy_from_slice(&q);
+        b.v[at..at + LANES].copy_from_slice(&v);
     }
     for (o, a) in out.iter_mut().zip(&acc) {
         *o += a.iter().sum::<f32>();
@@ -188,6 +186,42 @@ dispatch! {
     /// One sample with nothing pushing. Returns where the head would then
     /// be under each of the two hands, and Σ c·a + d·v.
     pub fn free_step(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2]) -> [f32; 3] = free_step_impl
+}
+
+/// What was pushing at the last sample: shapes and forces.
+pub struct Pushes<'a> {
+    pub shape: [&'a [f32; N]; 4],
+    pub force: [f32; 4],
+}
+
+#[inline(always)]
+fn pushed_step_impl<const FMA: bool>(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2], p: &Pushes) -> [f32; 3] {
+    let mut u0 = [0.0f32; LANES];
+    let mut u1 = [0.0f32; LANES];
+    let mut s = [0.0f32; LANES];
+    let [s0, s1, s2, s3] = p.shape;
+    let [f0, f1, f2, f3] = p.force;
+    for gr in 0..b.used.min(GROUPS) {
+        let at = gr * LANES;
+        for l in 0..LANES {
+            let i = at + l;
+            let d = mad::<FMA>(s0[i], f0, mad::<FMA>(s1[i], f1, mad::<FMA>(s2[i], f2, s3[i] * f3)));
+            let v = b.v[i] + d;
+            let q = b.q[i] + d;
+            let a = mad::<FMA>(-(b.l[i] + damp * b.hand[i]), v, -b.k[i] * q);
+            b.v[i] = v + a;
+            b.q[i] = q + b.v[i];
+            u0[l] = mad::<FMA>(phi[0][i], b.q[i], u0[l]);
+            u1[l] = mad::<FMA>(phi[1][i], b.q[i], u1[l]);
+            s[l] = mad::<FMA>(b.c[i], a, mad::<FMA>(b.d[i], b.v[i], s[l]));
+        }
+    }
+    [u0.iter().sum(), u1.iter().sum(), s.iter().sum()]
+}
+dispatch! {
+    /// [`push`] for everything that pushed at the last sample, then
+    /// [`free_step`], in one pass over the voices.
+    pub fn pushed_step(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2], p: &Pushes) -> [f32; 3] = pushed_step_impl
 }
 
 #[inline(always)]
