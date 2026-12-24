@@ -63,8 +63,9 @@ impl Own {
     fn draw(part: Part, m: usize, rng: &mut Rng) -> Self {
         let (df, dg, dp) = match part {
             Part::Low if m == 0 => (0.003, 0.0, 0.12),
-            Part::Low => (0.005, 0.30, 0.5),
-            Part::High | Part::Under => (0.020, 0.35, 3.0),
+            Part::Low => (0.007, 0.45, 0.6),
+            // Drawn, not solved: every drum draws again.
+            Part::High | Part::Under => (0.050, 0.50, 3.0),
             Part::Shell => (0.030, 0.35, 3.0),
         };
         Self { f: 1.0 + df * rng.gauss().clamp(-2.5, 2.5), gain: (1.0 + dg * rng.gauss()).clamp(0.2, 1.9), late: dp * rng.gauss() }

@@ -547,6 +547,32 @@ fn voices() {
     }
 }
 
+/// The voices that carry furthest, for one blow where it usually lands
+/// (analysis).
+#[test]
+#[ignore = "prints the voices"]
+fn loud_voices() {
+    use crate::dsp::design::{Kind, designs};
+    use crate::dsp::strike::{Stroke, touch};
+    for (k, s) in [(Kind::Repique, Stroke::Open), (Kind::Repique, Stroke::Accent), (Kind::Bacurinha, Stroke::Open), (Kind::Timbau, Stroke::Open), (Kind::Timbau, Stroke::Slap)] {
+        let (d, t) = (&designs()[k as usize], touch(k, s));
+        let mut v: Vec<(f64, f64, f64, usize, String)> = d.voices.iter().map(|v| {
+            let mut e = 0.0;
+            for i in 0..24 {
+                let th = f64::from(i) * 0.7;
+                let r = t.at + t.wander * (f64::from(i % 7) - 3.0) / 2.5;
+                e += d.shape(v, r.clamp(0.0, 0.97), th, t.patch, t.line).powi(2) / 24.0;
+            }
+            // Level as heard over a tenth of a second.
+            let w = std::f64::consts::TAU * v.f;
+            (20.0 * (e.sqrt() * v.far.abs() * w / v.alpha.max(10.0).sqrt()).log10(), v.f, 6.91 / v.alpha, v.m, format!("{:?}", v.part))
+        }).collect();
+        v.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let top = v[0].0;
+        eprintln!("{k:?} {s:?}: {}", v.iter().take(16).map(|x| format!("{:.0}Hz {:.0}dB {:.2}s m{} {}", x.1, x.0 - top, x.2, x.3, x.4)).collect::<Vec<_>>().join(" | "));
+    }
+}
+
 /// What the pieces cost (analysis).
 #[test]
 #[ignore = "prints timings"]
