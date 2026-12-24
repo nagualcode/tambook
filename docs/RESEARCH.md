@@ -7,8 +7,8 @@ there is no sample in the repository and none in the plug-in.
 
 | Source | What it gave |
 |---|---|
-| *Tambook*, scores of the Olodum school (PDF supplied by the project's owner) | Which drums there are and what they are called; surdo sizes (20", 22", 24"); strokes of each instrument (open, muted, rim, *rebote*; timbau open, slap, bass); tempi around 80 bpm for samba-reggae, 130 for the twelve-eight |
-| Three more texts supplied with it: an essay on the rhythms of Bahia, a history of the group, a book on the visual art of the blocos afro | Context; the plastic whips of the repique; the shapes painted on the drums as a tradition, not as something to copy |
+| *Tambook*, the score book of the Olodum school | Which drums there are and what they are called; surdo sizes (20", 22", 24"); strokes of each instrument (open, muted, rim, *rebote*; timbau open, slap, bass); tempi around 80 bpm for samba-reggae, 130 for the twelve-eight |
+| Three more texts: an essay on the rhythms of Bahia, a history of the group, a book on the visual art of the blocos afro | Context; the plastic whips of the repique; the shapes painted on the drums as a tradition, not as something to copy |
 | Makers' catalogues (timbau 14" × 90 cm, bacurinha 6" and 8", repique 12" × 30 cm) | Sizes the scores do not give |
 | Naveda, Gouyon, Guedes, Leman, "Microtiming patterns and interactions with musical properties in samba music", *J. New Music Research*, 2011, and later work on Bahian drumming | The third and fourth sixteenths of a beat come early, by 0.02 to 0.05 of a beat. It is in the grooves, not in the engine: your fingers have their own |
 | Rasch, "Synchronization in performed ensemble music", *Acustica*, 1979, and studies of drum ensembles | How far apart people who play together play: 10 to 20 ms |
