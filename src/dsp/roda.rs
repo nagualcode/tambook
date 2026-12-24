@@ -477,11 +477,21 @@ impl Conductor {
         (at / 4.0 + 1e-9).floor() as i64
     }
 
+    /// The bar somebody who does something now has in mind: a hair before
+    /// the line, it is the next one. A note on the line may well arrive a
+    /// sample ahead of it.
+    fn bar_meant(&self) -> i64 {
+        self.bar(self.at + 0.25)
+    }
+
     /// What `kind` plays on sixteenth `k`, and how hard. `on`: it goes with
     /// the group.
     fn score(&self, r: &Rhythm, kind: Kind, k: i64, on: bool) -> Option<(u8, f32)> {
         let step = k.rem_euclid(STEPS as i64) as usize;
-        if let Some((bar, force)) = self.closing {
+        // The last bar, once it is there; until then everybody goes on.
+        if let Some((bar, force)) = self.closing
+            && k.div_euclid(STEPS as i64) >= bar
+        {
             let here = k.div_euclid(STEPS as i64);
             if !on || here > bar + 1 {
                 return None;
@@ -686,10 +696,10 @@ impl Conductor {
         let before: [bool; SECTIONS] = std::array::from_fn(|s| self.score(r, ALL[s], k, on[s]).is_some());
         match cue {
             Cue::End => {
-                self.closing = Some((self.bar(self.at), force));
+                self.closing = Some((self.bar_meant(), force));
             }
             Cue::Auto => {
-                self.began = self.bar(self.at);
+                self.began = self.bar_meant();
                 self.part = 0;
                 self.fill = None;
             }
@@ -911,6 +921,21 @@ mod tests {
         let last = o.iter().map(|(t, _)| *t).max().unwrap();
         assert_eq!(last, 8 * 24_000);
         assert_eq!(o.iter().filter(|(t, _)| *t == last).count(), SECTIONS);
+    }
+
+    #[test]
+    fn a_key_on_the_line_belongs_to_the_bar_after_it() {
+        let r = &RHYTHMS[0];
+        for early in [0.0, 1.0 / 24_000.0, 0.04, 0.2] {
+            // The last bar is a whole one, and nobody stops before it.
+            let o = play(r, 0.0, 24.0, 256, true, &[(0.0, 40, true), (16.0 - early, 47, true)]);
+            assert_eq!(o.iter().map(|(t, _)| *t).max().unwrap(), 20 * 24_000, "{early} beats early");
+            assert!(o.iter().filter(|(t, _)| (16 * 24_000..20 * 24_000).contains(t)).count() > 40);
+            // Auto: four bars, the last of them with a fill.
+            let o = play(r, 0.0, 40.0, 256, true, &[(4.0 - early, 39, true)]);
+            let buzz = |bar: u64| o.iter().filter(|(t, o)| o.kind == Kind::Caixa && o.stroke == Stroke::Buzz && *t / 96_000 == bar && *t % 96_000 > 71_000).count();
+            assert!(buzz(1) > 0 && buzz(3) > 0 && buzz(4) == 0 && buzz(5) > 0, "{early} beats early");
+        }
     }
 
     #[test]
