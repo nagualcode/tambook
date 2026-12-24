@@ -1,0 +1,22 @@
+[vendor]
+name = "Jardim Sonoro"
+id = "com.jardimsonoro"
+url = "https://github.com/nagualcode/tambook"
+au_manufacturer = "JdSn"
+
+[[plugin]]
+name = "Tambook"
+bundle_id = "tambook"
+crate = "tambook"
+category = "instrument"
+description = """
+A bloco of samba-reggae drums, modelled from the head down and played over \
+MIDI like a drum kit: fundos, dobra, virado, repique, bacurinha, caixa and \
+timbau, one key a section, up to twelve players in each, all of them \
+sounding at the same time.
+"""
+fourcc = "Tmbk"
+au3_subtype = "Tmb3"
+au_tag = "Drums"
+vst3_subcategory = "Drum"
+au3_name = "Tambook (AUv3)"

@@ -1,0 +1,58 @@
+[package]
+name = "tambook"
+version = "0.1.0"
+edition = "2024"
+description = "Tambook: a bloco of samba-reggae drums, modelled from the head down, playing at the same time"
+authors = ["Jardim Sonoro", "nagualcode"]
+license = "MIT"
+repository = "https://github.com/nagualcode/tambook"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[[bin]]
+name = "tambook-standalone"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[[bin]]
+name = "tambook-render"
+path = "src/bin/render.rs"
+
+[features]
+default = ["clap", "vst3", "au"]
+clap = ["dep:truce-clap", "dep:clap-sys"]
+vst3 = ["dep:truce-vst3"]
+au = ["dep:truce-au"]
+standalone = ["dep:truce-standalone"]
+shell = ["truce/shell"]
+rt-paranoid = ["truce/rt-paranoid"]
+
+[dependencies]
+truce = { version = "=6.3.0" }
+truce-core = { version = "=6.3.0" }
+truce-egui = { version = "=6.3.0" }
+egui = { version = "0.34" }
+truce-clap = { version = "=6.3.0", optional = true }
+truce-vst3 = { version = "=6.3.0", optional = true }
+truce-au = { version = "=6.3.0", optional = true }
+truce-standalone = { version = "=6.3.0", features = ["gui"], optional = true }
+clap-sys = { version = "0.5", optional = true }
+hound = "3.5"
+
+[dev-dependencies]
+truce-test = { version = "=6.3.0" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[profile.shell]
+inherits = "release"
+
+# Published binaries: fat LTO, no symbols.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+strip = true
