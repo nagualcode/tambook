@@ -190,7 +190,7 @@ impl Engine {
             for s in &mut self.sections {
                 s.render(l, r, fresh);
             }
-            self.space.run(l, r, self.room);
+            self.space.run(l, r, self.room, fresh);
             self.glue.run(l, r, c.glue);
             let step = (c.output - self.output) / n as f32;
             for (a, b) in l.iter_mut().zip(r.iter_mut()) {
