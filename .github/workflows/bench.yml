@@ -1,0 +1,25 @@
+name: bench
+on:
+  push:
+    branches: [bench]
+jobs:
+  bench:
+    strategy:
+      matrix:
+        os: [macos-15, ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libasound2-dev libjack-jackd2-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcb-dri2-0-dev libxcb-icccm4-dev libxcursor-dev libxkbcommon-dev libxkbcommon-x11-dev libxrandr-dev libgl1-mesa-dev libvulkan-dev pkg-config
+      - run: cargo build --release --locked --bin tambook-render
+      - run: |
+          for b in 256 64; do for p in "Um de Cada" "Ladeira" "Arrastão"; do for i in 1 2 3 4 5 6 7 8 9; do
+            echo "BENCH $b $p | $(./target/release/tambook-render midi x.wav grooves/Ladeira.mid "$p" block=$b 2>&1 | grep -oE '[0-9.]+x real time, worst block [0-9]+%')"
+          done; done; done
