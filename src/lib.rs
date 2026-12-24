@@ -132,7 +132,7 @@ impl PluginLogic for Bloco {
         }
         let mut c = params.controls();
         let t = context.transport;
-        let song = Song { playing: t.playing, beats: t.position_beats, bar: t.bar_start_beats, bpm: if STANDALONE.load(Ordering::Relaxed) && !t.playing { 0.0 } else { t.tempo } };
+        let song = Song { playing: t.playing, beats: t.position_beats, bar: t.bar_start_beats, meter: 4.0 * f64::from(t.time_sig_num) / f64::from(t.time_sig_den.max(1)), bpm: if STANDALONE.load(Ordering::Relaxed) && !t.playing { 0.0 } else { t.tempo } };
         state.engine.as_mut().expect("engine").begin(&c, song);
         Self::check_editor(state, &params.ui);
         let n_out = buffer.num_output_channels();

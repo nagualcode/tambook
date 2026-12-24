@@ -238,7 +238,7 @@ fn perform(out: &str, what: &str, notes: &[(f64, u8, f32)], bpm: f64, set: &[Str
             let len = block.min(n - at);
             let b0 = std::time::Instant::now();
             let beats = at as f64 / fs * bpm / 60.0;
-            e.begin(&c, Song { playing: true, beats, bar: 4.0 * (beats / 4.0).floor(), bpm });
+            e.begin(&c, Song { playing: true, beats, bar: 4.0 * (beats / 4.0).floor(), meter: 4.0, bpm });
             while next < notes.len() && notes[next].0 * fs < (at + len) as f64 {
                 let (t, note, v) = notes[next];
                 let wait = (t * fs) as u32 - at as u32;

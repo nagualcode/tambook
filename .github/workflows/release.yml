@@ -165,7 +165,7 @@ jobs:
           cp -R target/bundles/Tambook.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           sleep 2
-          auval -v aumu Tmbk JdSn
+          auval -strict -v aumu Tmbk JdSn
 
       - name: Build standalone application
         shell: bash

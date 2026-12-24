@@ -328,6 +328,8 @@ pub struct Song {
     /// Quarter notes since the beginning, and at the start of this bar.
     pub beats: f64,
     pub bar: f64,
+    /// Quarter notes in a bar.
+    pub meter: f64,
     pub bpm: f64,
 }
 
@@ -378,6 +380,8 @@ pub struct Conductor {
     counting: bool,
     /// The host is.
     host: bool,
+    /// Where it last said it was, beats.
+    heard: f64,
     /// Samples of this stretch already conducted.
     done: u32,
     /// The last sixteenth given out.
@@ -406,6 +410,7 @@ impl Conductor {
             pace: 0.0,
             counting: false,
             host: false,
+            heard: f64::NAN,
             done: 0,
             last: i64::MIN,
             began: 0,
@@ -443,11 +448,16 @@ impl Conductor {
         let bpm = own.unwrap_or(if song.bpm > 1.0 { song.bpm } else { natural }).clamp(20.0, 400.0);
         self.pace = bpm / 60.0 / self.fs;
         self.shown.bpm = bpm as f32;
-        // With a tempo of its own the group keeps its own count as well.
-        self.host = song.playing && own.is_none();
+        // With a tempo of its own the group keeps its own count as well; and
+        // a host that says it plays and never moves is not counting.
+        let moves = song.beats != self.heard;
+        self.heard = song.beats;
+        self.host = song.playing && own.is_none() && moves;
         if self.host {
-            // Bars of four beats start where the host says they do.
-            let there = song.beats - (song.bar - 4.0 * (song.bar / 4.0).floor());
+            // Bars of four beats start where the host says they do; two of
+            // its bars of two make one of ours.
+            let bar = if song.meter == 2.0 { 2.0 } else { 4.0 };
+            let there = song.beats - (song.bar - bar * (song.bar / bar).floor());
             if !self.counting || (there - self.at).abs() > 1e-3 {
                 if (there - self.at).abs() > 0.2 {
                     self.last = i64::MIN;
@@ -530,12 +540,13 @@ impl Conductor {
             Cue::B => r.at(kind, 1, step),
             Cue::Full => r.at(kind, 2, step),
             Cue::Auto => r.at(kind, self.part, step),
-            // Alone, the harder the key the fuller the part.
+            // Alone, the harder the key the fuller the part; a note drawn with a
+            // mouse is somewhere in the middle.
             _ => r.at(
                 kind,
-                if called.force < 0.80 {
+                if called.force < 0.60 {
                     0
-                } else if called.force < 0.96 {
+                } else if called.force < 0.92 {
                     1
                 } else {
                     2
@@ -781,6 +792,11 @@ mod tests {
     /// Orders over `beats` beats at 120 with the host playing from `from`, in
     /// blocks of `block`; `keys`: (beat, note, down).
     fn play(r: &Rhythm, from: f64, beats: f64, block: u32, playing: bool, keys: &[(f64, u8, bool)]) -> Vec<(u64, Order)> {
+        play_in(4.0, r, from, beats, block, playing, keys)
+    }
+
+    /// The same, with so many quarter notes to a bar.
+    fn play_in(meter: f64, r: &Rhythm, from: f64, beats: f64, block: u32, playing: bool, keys: &[(f64, u8, bool)]) -> Vec<(u64, Order)> {
         let mut c = Conductor::new(FS);
         c.loose = 0.0;
         let (mut out, mut t) = (Vec::new(), 0u64);
@@ -788,7 +804,7 @@ mod tests {
         while (t as f64) < beats * per {
             c.next_stretch();
             let b = from + t as f64 / per;
-            c.locate(Song { playing, beats: b, bar: (b / 4.0).floor() * 4.0, bpm: 120.0 }, None, 100.0);
+            c.locate(Song { playing, beats: b, bar: (b / meter).floor() * meter, meter, bpm: 120.0 }, None, 100.0);
             for &(kb, note, down) in keys {
                 let s = (kb * per).round() as u64;
                 if s >= t && s < t + u64::from(block) {
@@ -816,6 +832,22 @@ mod tests {
                 let o = play(r, 0.0, 7.95, 256, true, &[(0.0, note, true)]);
                 assert_eq!(o.len(), 2 * count(r, part), "{} {part}", r.name);
             }
+        }
+    }
+
+    #[test]
+    fn a_host_that_counts_in_two_gets_the_whole_part() {
+        for r in &RHYTHMS {
+            let four = play(r, 0.0, 15.9, 256, true, &[(0.0, 40, true)]);
+            let two = play_in(2.0, r, 0.0, 15.9, 256, true, &[(0.0, 40, true)]);
+            assert_eq!(four.len(), two.len(), "{}", r.name);
+            assert!(four.iter().zip(&two).all(|(a, b)| a.0 == b.0 && a.1.kind == b.1.kind && a.1.stroke == b.1.stroke));
+        }
+        // Counting in three, every bar starts at the beginning.
+        let r = &RHYTHMS[0];
+        let three = play_in(3.0, r, 0.0, 9.0, 256, true, &[(0.0, 40, true)]);
+        for bar in 0..3 {
+            assert!(three.iter().any(|(t, o)| o.kind == Kind::Repique && t.abs_diff(bar * 72_000) <= 1), "{bar}");
         }
     }
 
@@ -848,6 +880,28 @@ mod tests {
         let fundo: Vec<u64> = o.iter().filter(|(_, o)| o.kind == Kind::FundoII).map(|(t, _)| *t).collect();
         assert_eq!(fundo[0], 24_000);
         assert_eq!(fundo[2], (7.3 * 24_000.0) as u64, "{fundo:?}");
+    }
+
+    #[test]
+    fn a_host_that_plays_and_never_moves_is_not_counting() {
+        let r = &RHYTHMS[0];
+        let mut c = Conductor::new(FS);
+        c.loose = 0.0;
+        let mut out = Vec::new();
+        for block in 0..1500u64 {
+            c.next_stretch();
+            c.locate(Song { playing: true, beats: 0.0, bar: 0.0, meter: 4.0, bpm: 120.0 }, None, 100.0);
+            if block == 100 {
+                c.press(36, 1.0, false, r, &ALL_ON, &mut |o| out.push((block * 128, o)));
+            }
+            c.advance(128, r, &ALL_ON, &mut |o| out.push((block * 128 + u64::from(o.wait), o)));
+        }
+        // Seven beats and a bit since the key went down.
+        let mut alone = play(r, 0.0, 8.0, 128, false, &[(100.0 * 128.0 / 24_000.0, 36, true)]);
+        alone.retain(|(t, _)| *t < 1500 * 128);
+        out.retain(|(t, _)| *t < 1500 * 128);
+        assert_eq!(out.len(), alone.len());
+        assert!(out.iter().zip(&alone).all(|(a, b)| a.0.abs_diff(b.0) <= 1 && a.1.kind == b.1.kind));
     }
 
     #[test]

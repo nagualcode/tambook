@@ -24,7 +24,7 @@ fn strike(params: &BlocoParams, notes: &[(u8, f32)], blocks: usize) {
     let mut peak = 0.0f32;
     for b in 0..blocks {
         let beats = b as f64 * 256.0 / 48_000.0 * 2.0;
-        e.begin(&c, Song { playing: true, beats, bar: 4.0 * (beats / 4.0).floor(), bpm: 112.0 });
+        e.begin(&c, Song { playing: true, beats, bar: 4.0 * (beats / 4.0).floor(), meter: 4.0, bpm: 112.0 });
         if b == 0 {
             notes.iter().for_each(|(n, v)| e.note_on(*n, *v, 0));
         }
@@ -155,7 +155,7 @@ fn hear(params: &BlocoParams, fs: f64, secs: f64, block: usize, mut play: impl F
     while done < n {
         let len = block.min(n - done);
         let beats = done as f64 / fs * 2.0;
-        e.begin(&c, Song { playing: true, beats, bar: 4.0 * (beats / 4.0).floor(), bpm: 120.0 });
+        e.begin(&c, Song { playing: true, beats, bar: 4.0 * (beats / 4.0).floor(), meter: 4.0, bpm: 120.0 });
         play(&mut e, done, len);
         let [l, r] = &mut out;
         e.process(&c, &mut l[done..done + len], &mut r[done..done + len]);
