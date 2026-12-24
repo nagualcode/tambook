@@ -124,6 +124,29 @@ jobs:
         # Baseline x86-64: the engine picks AVX2 by itself when it is there.
         run: cargo truce build ${{ matrix.formats }} --target-cpu baseline --verbose
 
+      - name: Give the bundles their version
+        if: runner.os == 'macOS'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The framework calls every Audio Unit 1.0.0, and that is how 0.1.0
+          # went out. Hosts know what they have scanned by this number, and of
+          # two copies the system takes the higher: so it grows with ours, from
+          # there.
+          IFS=. read -r major minor patch <<< "$VERSION"
+          for b in component vst3 clap; do
+            plist="target/bundles/Tambook.$b/Contents/Info.plist"
+            plutil -replace CFBundleVersion -string "$VERSION" "$plist"
+            plutil -replace CFBundleShortVersionString -string "$VERSION" "$plist"
+          done
+          plutil -replace AudioComponents.0.version -integer $(( (major + 1) * 65536 + minor * 256 + patch )) target/bundles/Tambook.component/Contents/Info.plist
+          for b in component vst3 clap; do
+            codesign --force --sign - "target/bundles/Tambook.$b"
+            codesign --verify --strict "target/bundles/Tambook.$b"
+          done
+          plutil -p target/bundles/Tambook.component/Contents/Info.plist
+
       - name: Validate the VST3
         shell: bash
         run: |

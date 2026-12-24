@@ -18,4 +18,9 @@ put Tambook.component Components
 put Tambook.vst3 VST3
 put Tambook.clap CLAP
 killall -9 AudioComponentRegistrar 2>/dev/null || true
+for other in Components/Tambook.component VST3/Tambook.vst3 CLAP/Tambook.clap; do
+  if [ -e "/Library/Audio/Plug-Ins/$other" ]; then
+    echo "  !! There is another copy in /Library/Audio/Plug-Ins/$other. Two blocos, one street: remove that one."
+  fi
+done
 echo "Done. Restart your DAW, and warn the neighbours."

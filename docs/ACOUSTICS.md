@@ -316,8 +316,9 @@ And on the machines that build the releases, the first three playing
 | Samba-Reggae | 3.5 (8%) | 3.0 (7%) | 5.0 (12%) |
 | Marcha-Afro 2/4 | 4.8 (12%) | 3.9 (10%) | 6.7 (16%) |
 
-The Mac is a virtual one with noisy neighbours: read its column as the least a
-Mac will do. Version 0.1.0 took 9% there for Ladeira, in blocks of 256.
+All three are virtual, with noisy neighbours: on another visit the Windows one
+took 4.1% for Ladeira instead of 2.6. Read the columns as the least a machine
+like that will do. Version 0.1.0 took 9% on the Mac for Ladeira, in blocks of 256.
 
 Memory: 2.3 MB for the whole engine (4.3 before). Solving every drum when the
 plug-in is first loaded: 70 ms on two cores (150 before). A frame of the
