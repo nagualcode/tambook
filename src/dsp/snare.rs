@@ -29,10 +29,12 @@ pub fn line_up(voices: &mut [Voice]) {
 #[repr(C, align(32))]
 #[derive(Clone)]
 pub struct Snare {
-    /// Lower head's shape at each wire, for the first [`FEEL`] voices and
-    /// for the [`HISS`] after them.
-    under: [[f32; FEEL]; WIRES],
-    spread: [[f32; HISS]; WIRES],
+    /// Lower head's shape at each wire, for the first [`FEEL`] voices: where
+    /// the head is.
+    across: [[f32; WIRES]; FEEL],
+    /// What a newton on each wire does to those voices and to the [`HISS`]
+    /// after them.
+    press: [[f32; FEEL + HISS]; WIRES],
     y: [f32; WIRES],
     v: [f32; WIRES],
     /// ω²dt² and damping of each wire alone, where it would rest without
@@ -50,7 +52,8 @@ impl Snare {
     /// `tight`: 0 rattling loose, 1 choked.
     pub fn new(d: &Design, fs: f64, tight: f64, rng: &mut Rng) -> Self {
         let dt2 = 1.0 / (fs * fs);
-        let mut s = Self { under: [[0.0; FEEL]; WIRES], spread: [[0.0; HISS]; WIRES], y: [0.0; WIRES], v: [0.0; WIRES], pull: [0.0; WIRES], loss: [0.0; WIRES], rest: [0.0; WIRES], stiff: [0.0; WIRES], ease: [0.0; WIRES], say: [0.0; WIRES] };
+        let mut under = [[0.0f32; FEEL]; WIRES];
+        let mut s = Self { across: [[0.0; WIRES]; FEEL], press: [[0.0; FEEL + HISS]; WIRES], y: [0.0; WIRES], v: [0.0; WIRES], pull: [0.0; WIRES], loss: [0.0; WIRES], rest: [0.0; WIRES], stiff: [0.0; WIRES], ease: [0.0; WIRES], say: [0.0; WIRES] };
         let (feel, rest) = d.voices.split_at(FEEL);
         // Wires lie side by side across the middle; each is met at one point.
         for w in 0..WIRES {
@@ -63,14 +66,14 @@ impl Snare {
                 let k = (x as usize).min(31);
                 let t = (x - k as f64) as f32;
                 let turn = if v.m == 0 { 1.0 } else { (v.m as f64 * (th - v.axis)).cos() as f32 };
-                s.under[w][e] = (v.lower[k] * (1.0 - t) + v.lower[k + 1] * t) * turn;
+                under[w][e] = (v.lower[k] * (1.0 - t) + v.lower[k + 1] * t) * turn;
             }
         }
         for (h, v) in rest.iter().take(HISS).enumerate() {
             if v.part == Part::Under && v.f < 0.43 * fs {
                 for w in 0..WIRES {
                     // A wire touches along its length: random point, random sign.
-                    s.spread[w][h] = (v.amp * (TAU * rng.uniform()).cos() * 0.8) as f32;
+                    s.press[w][FEEL + h] = -(v.amp * (TAU * rng.uniform()).cos() * 0.8 * dt2) as f32;
                 }
             }
         }
@@ -86,7 +89,7 @@ impl Snare {
             // The wires answer all at once, each as if it were alone: taking
             // in what the others do to the head under this one keeps eight of
             // them from pushing it further than any of them meant.
-            let give: f64 = (0..WIRES).map(|o| s.under[w].iter().zip(&s.under[o]).map(|(a, b)| f64::from(a * b)).sum::<f64>().abs()).sum::<f64>() * dt2;
+            let give: f64 = (0..WIRES).map(|o| under[w].iter().zip(&under[o]).map(|(a, b)| f64::from(a * b)).sum::<f64>().abs()).sum::<f64>() * dt2;
             // Some lie on the bead, some on the bare film: no two meet it
             // equally hard.
             let contact = mass * (TAU * 3200.0 * 3.4f64.powf((w as f64 + rng.uniform()) / WIRES as f64)).powi(2);
@@ -94,28 +97,18 @@ impl Snare {
             s.ease[w] = (dt2 / mass) as f32;
         }
         for w in 0..WIRES {
-            for p in &mut s.under[w] {
-                *p *= dt2.sqrt() as f32;
-            }
-            for p in &mut s.spread[w] {
-                *p *= dt2 as f32;
+            for e in 0..FEEL {
+                s.across[e][w] = under[w][e];
+                s.press[w][e] = -under[w][e] * dt2 as f32;
             }
         }
-        // `under` carries √dt² so that force·under/√… below stays in range.
         s
     }
 
     /// Refresh the direct-sound weights after the output weights change.
-    pub fn hear(&mut self, b: &Bank, dt: f32) {
-        for w in 0..WIRES {
-            let mut a = 0.0;
-            for (i, p) in self.under[w].iter().enumerate() {
-                a -= p * dt * (b.c[i] + b.d[i]);
-            }
-            for (i, p) in self.spread[w].iter().enumerate() {
-                a -= p * (b.c[FEEL + i] + b.d[FEEL + i]);
-            }
-            self.say[w] = a;
+    pub fn hear(&mut self, b: &Bank) {
+        for (say, press) in self.say.iter_mut().zip(&self.press) {
+            *say = press.iter().zip(&b.c).zip(&b.d).map(|((p, c), d)| p * (c + d)).sum();
         }
     }
 
@@ -131,64 +124,49 @@ impl Snare {
 }
 
 #[inline(always)]
-fn rattle_impl<const FMA: bool>(s: &mut Snare, b: &mut Bank, dt: f32, inv_dt: f32) -> f32 {
-    let mut q = [0.0f32; FEEL];
-    for (x, y) in q.iter_mut().zip(&b.q[..FEEL]) {
-        *x = y * inv_dt;
-    }
-    let mut force = [0.0f32; WIRES];
-    let mut any = false;
-    for w in 0..WIRES {
-        let mut acc = [0.0f32; 8];
-        for (p, x) in s.under[w].chunks_exact(8).zip(q.chunks_exact(8)) {
-            for l in 0..8 {
-                acc[l] = mad::<FMA>(p[l], x[l], acc[l]);
+fn rattle_impl<const FMA: bool>(s: &mut Snare, b: &mut Bank) -> f32 {
+    // The lower head under each wire.
+    let mut acc = [[0.0f32; WIRES]; 4];
+    for (rows, q) in s.across.chunks_exact(4).zip(b.q[..FEEL].chunks_exact(4)) {
+        for ((acc, row), q) in acc.iter_mut().zip(rows).zip(q) {
+            for w in 0..WIRES {
+                acc[w] = mad::<FMA>(row[w], *q, acc[w]);
             }
         }
-        // The lower head here (`under` holds φ·dt, `q` holds q/dt).
-        let head: f32 = acc.iter().sum();
-        let a = -s.loss[w] * s.v[w] - s.pull[w] * (s.y[w] - s.rest[w]);
-        s.v[w] += a;
-        s.y[w] += s.v[w];
-        let gap = head - s.y[w];
-        if gap > 0.0 {
-            let f = s.stiff[w] * gap;
-            s.v[w] += s.ease[w] * f;
-            s.y[w] += s.ease[w] * f;
-            force[w] = f;
-            any = true;
-        }
     }
-    if !any {
+    let mut force = [0.0f32; WIRES];
+    let mut said = 0.0;
+    let mut all = 0.0;
+    for w in 0..WIRES {
+        let head = (acc[0][w] + acc[1][w]) + (acc[2][w] + acc[3][w]);
+        let v = s.v[w] - s.loss[w] * s.v[w] - s.pull[w] * (s.y[w] - s.rest[w]);
+        let y = s.y[w] + v;
+        let f = s.stiff[w] * (head - y).max(0.0);
+        s.v[w] = v + s.ease[w] * f;
+        s.y[w] = y + s.ease[w] * f;
+        force[w] = f;
+        said += s.say[w] * f;
+        all += f;
+    }
+    if all <= 0.0 {
         return 0.0;
     }
-    let mut dq = [0.0f32; FEEL];
-    let mut dh = [0.0f32; HISS];
-    let mut said = 0.0;
-    for w in 0..WIRES {
-        let f = force[w];
-        said += s.say[w] * f;
-        let fd = f * dt;
-        for l in 0..FEEL {
-            dq[l] = mad::<FMA>(-s.under[w][l], fd, dq[l]);
-        }
-        for l in 0..HISS {
-            dh[l] = mad::<FMA>(-s.spread[w][l], f, dh[l]);
+    let mut d = [0.0f32; FEEL + HISS];
+    for (press, f) in s.press.iter().zip(force) {
+        if f > 0.0 {
+            for l in 0..FEEL + HISS {
+                d[l] = mad::<FMA>(press[l], f, d[l]);
+            }
         }
     }
-    let (v, q) = (&mut b.v[..FEEL + HISS], &mut b.q[..FEEL + HISS]);
-    for l in 0..FEEL {
-        v[l] += dq[l];
-        q[l] += dq[l];
-    }
-    for l in 0..HISS {
-        v[FEEL + l] += dh[l];
-        q[FEEL + l] += dh[l];
+    for ((v, q), d) in b.v.iter_mut().zip(&mut b.q).zip(&d) {
+        *v += d;
+        *q += d;
     }
     said
 }
 dispatch! {
     /// One sample of wires against the head, after [`super::bank::free_step`].
     /// Returns their direct sound.
-    pub fn rattle(s: &mut Snare, b: &mut Bank, dt: f32, inv_dt: f32) -> f32 = rattle_impl
+    pub fn rattle(s: &mut Snare, b: &mut Bank) -> f32 = rattle_impl
 }

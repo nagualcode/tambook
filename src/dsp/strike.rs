@@ -195,9 +195,9 @@ impl Hand {
         let gap = self.y - head;
         let mut force = 0.0;
         if gap > 0.0 {
-            // δ + B·K δ^β (1 + λ (δ − δ₀)) = gap, by Newton from above.
+            // δ + B·K δ^β (1 + λ (δ − δ₀)) = gap, by Newton from where it was.
             let was = self.squeeze;
-            let mut d = gap;
+            let mut d = if was > 0.0 { was.min(gap) } else { gap };
             for _ in 0..12 {
                 let p = d.powf(self.beta - 1.0);
                 let visc = 1.0 + self.lambda * (d - was);

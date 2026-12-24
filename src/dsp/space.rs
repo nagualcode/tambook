@@ -74,12 +74,22 @@ const LINE: usize = 1 << 15;
 const DIFF: [f32; 4] = [4.77, 3.59, 12.73, 9.31];
 const EARLY: usize = 1 << 16;
 
-struct Line {
+/// The delay lines, laid out so that all sixteen are computed at once.
+struct Lines {
+    /// One after another, [`LINE`] samples each.
     buf: Vec<f32>,
-    len: usize,
-    low: f32,
-    gain: f32,
-    gain_high: f32,
+    len: [usize; LINES],
+    low: [f32; LINES],
+    gain: [f32; LINES],
+    gain_high: [f32; LINES],
+    /// Which way the input enters and the output leaves: left (even) and
+    /// right (odd), with alternating signs.
+    left: [f32; LINES],
+    right: [f32; LINES],
+}
+
+fn sign(i: usize) -> f32 {
+    if i % 4 < 2 { 1.0 } else { -1.0 }
 }
 
 struct AllPass {
@@ -105,7 +115,7 @@ impl AllPass {
 pub struct Space {
     fs: f32,
     place: Place,
-    lines: Vec<Line>,
+    lines: Lines,
     at: usize,
     diff: [Vec<AllPass>; 2],
     early: [Vec<f32>; 2],
@@ -127,7 +137,15 @@ impl Space {
         let mut s = Self {
             fs,
             place: Place::Street,
-            lines: LENGTH.iter().map(|_| Line { buf: vec![0.0; LINE], len: 1, low: 0.0, gain: 0.0, gain_high: 0.0 }).collect(),
+            lines: Lines {
+                buf: vec![0.0; LINE * LINES],
+                len: [1; LINES],
+                low: [0.0; LINES],
+                gain: [0.0; LINES],
+                gain_high: [0.0; LINES],
+                left: std::array::from_fn(|i| if i % 2 == 0 { sign(i) } else { 0.0 }),
+                right: std::array::from_fn(|i| if i % 2 == 1 { sign(i) } else { 0.0 }),
+            },
             at: 0,
             diff: [diff(), diff()],
             early: [vec![0.0; EARLY], vec![0.0; EARLY]],
@@ -153,11 +171,12 @@ impl Space {
         self.place = p;
         let s = shape(p);
         let fs = self.fs;
-        for (l, ms) in self.lines.iter_mut().zip(LENGTH) {
-            l.len = ((ms * s.size * 0.001 * fs) as usize | 1).clamp(16, LINE - 1);
-            let secs = l.len as f32 / fs;
-            l.gain = 10f32.powf(-3.0 * secs / s.t60);
-            l.gain_high = 10f32.powf(-3.0 * secs / s.t60_high);
+        for (i, ms) in LENGTH.into_iter().enumerate() {
+            let len = ((ms * s.size * 0.001 * fs) as usize | 1).clamp(16, LINE - 1);
+            let secs = len as f32 / fs;
+            self.lines.len[i] = len;
+            self.lines.gain[i] = 10f32.powf(-3.0 * secs / s.t60);
+            self.lines.gain_high[i] = 10f32.powf(-3.0 * secs / s.t60_high);
         }
         for (t, (ms, g, x)) in self.taps.iter_mut().zip(s.early) {
             *t = ((ms * 0.001 * fs) as usize, g, x);
@@ -172,10 +191,8 @@ impl Space {
     }
 
     pub fn clear(&mut self) {
-        for l in &mut self.lines {
-            l.buf.fill(0.0);
-            l.low = 0.0;
-        }
+        self.lines.buf.fill(0.0);
+        self.lines.low = [0.0; LINES];
         for d in &mut self.diff {
             for a in d {
                 a.buf.fill(0.0);
@@ -230,22 +247,29 @@ impl Space {
             for a in &mut self.diff[1] {
                 dr = a.run(dr, 0.62);
             }
-            let mut out = [0.0f32; LINES];
-            let mut sum = 0.0;
-            for (o, ln) in out.iter_mut().zip(self.lines.iter_mut()) {
-                let x = ln.buf[at.wrapping_sub(ln.len) & mask];
-                ln.low += kh * (x - ln.low);
-                *o = ln.gain * ln.low + ln.gain_high * (x - ln.low);
-                sum += *o;
+            let ln = &mut self.lines;
+            let mut x = [0.0f32; LINES];
+            for (i, (x, len)) in x.iter_mut().zip(&ln.len).enumerate() {
+                *x = ln.buf[i * LINE + (at.wrapping_sub(*len) & mask)];
             }
+            let mut out = [0.0f32; LINES];
+            let (mut sum, mut wl, mut wr) = ([0.0f32; 4], [0.0f32; 4], [0.0f32; 4]);
+            for i in 0..LINES {
+                ln.low[i] += kh * (x[i] - ln.low[i]);
+                out[i] = ln.gain[i] * ln.low[i] + ln.gain_high[i] * (x[i] - ln.low[i]);
+                sum[i % 4] += out[i];
+                wl[i % 4] += ln.left[i] * out[i];
+                wr[i % 4] += ln.right[i] * out[i];
+            }
+            let all = |v: [f32; 4]| (v[0] + v[1]) + (v[2] + v[3]);
+            let (wl, wr) = (all(wl), all(wr));
             // Householder: every line hears every other.
-            let back = sum * (2.0 / LINES as f32);
-            let (mut wl, mut wr) = (0.0, 0.0);
-            for (i, (o, ln)) in out.iter().zip(self.lines.iter_mut()).enumerate() {
-                let input = if i % 2 == 0 { dl } else { dr };
-                let sign = if i % 4 < 2 { 1.0 } else { -1.0 };
-                ln.buf[at & mask] = o - back + 0.35 * sign * input;
-                if i % 2 == 0 { wl += sign * o } else { wr += sign * o }
+            let back = all(sum) * (2.0 / LINES as f32);
+            for i in 0..LINES {
+                x[i] = out[i] - back + 0.35 * (ln.left[i] * dl + ln.right[i] * dr);
+            }
+            for (i, x) in x.iter().enumerate() {
+                ln.buf[i * LINE + (at & mask)] = *x;
             }
             self.at = at.wrapping_add(1);
             let (a, b) = (self.early_low[0] * 0.55 + self.late * wl, self.early_low[1] * 0.55 + self.late * wr);

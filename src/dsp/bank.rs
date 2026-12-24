@@ -121,36 +121,47 @@ dispatch! {
     pub fn stretch(b: &Bank) -> f32 = stretch_impl
 }
 
+/// Voices computed side by side in [`ring`]. One voice has to wait for its
+/// own last sample, some fourteen cycles away; enough of them abreast keep
+/// the processor busy meanwhile. Twice as fast as eight on x86, 2.4 times on
+/// Apple Silicon; sixty-four run out of registers.
+const ABREAST: usize = 4 * LANES;
+/// The same where every sample has to be finished before the next one.
+const PAIR: usize = 2 * LANES;
+
 #[inline(always)]
 fn ring_impl<const FMA: bool>(b: &mut Bank, damp: f32, out: &mut [f32]) {
     let n = out.len().min(RUN);
     let mut acc = [[0.0f32; LANES]; RUN];
-    for gr in 0..b.awake {
-        let at = gr * LANES;
-        let mut q = [0.0f32; LANES];
-        let mut v = [0.0f32; LANES];
-        let mut ls = [0.0f32; LANES];
-        let mut k = [0.0f32; LANES];
-        let mut c = [0.0f32; LANES];
-        let mut d = [0.0f32; LANES];
-        for l in 0..LANES {
-            q[l] = b.q[at + l];
-            v[l] = b.v[at + l];
+    // Groups asleep in the last block are zeros and stay so.
+    for block in 0..(b.awake * LANES).div_ceil(ABREAST) {
+        let at = block * ABREAST;
+        let mut q: [f32; ABREAST] = b.q[at..at + ABREAST].try_into().unwrap();
+        let mut v: [f32; ABREAST] = b.v[at..at + ABREAST].try_into().unwrap();
+        let mut ls = [0.0f32; ABREAST];
+        let mut k = [0.0f32; ABREAST];
+        let mut c = [0.0f32; ABREAST];
+        let mut d = [0.0f32; ABREAST];
+        for l in 0..ABREAST {
             ls[l] = -(b.l[at + l] + damp * b.hand[at + l]);
             k[l] = -b.k[at + l];
             c[l] = b.c[at + l];
             d[l] = b.d[at + l];
         }
         for o in acc.iter_mut().take(n) {
-            for l in 0..LANES {
+            let mut s = [0.0f32; ABREAST];
+            for l in 0..ABREAST {
                 let a = mad::<FMA>(ls[l], v[l], k[l] * q[l]);
                 v[l] += a;
                 q[l] += v[l];
-                o[l] = mad::<FMA>(c[l], a, mad::<FMA>(d[l], v[l], o[l]));
+                s[l] = mad::<FMA>(c[l], a, d[l] * v[l]);
+            }
+            for l in 0..LANES {
+                o[l] += (s[l] + s[l + LANES]) + (s[l + 2 * LANES] + s[l + 3 * LANES]);
             }
         }
-        b.q[at..at + LANES].copy_from_slice(&q);
-        b.v[at..at + LANES].copy_from_slice(&v);
+        b.q[at..at + ABREAST].copy_from_slice(&q);
+        b.v[at..at + ABREAST].copy_from_slice(&v);
     }
     for (o, a) in out.iter_mut().zip(&acc) {
         *o += a.iter().sum::<f32>();
@@ -165,12 +176,12 @@ dispatch! {
 
 #[inline(always)]
 fn free_step_impl<const FMA: bool>(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2]) -> [f32; 3] {
-    let mut u0 = [0.0f32; LANES];
-    let mut u1 = [0.0f32; LANES];
-    let mut s = [0.0f32; LANES];
-    for gr in 0..b.used.min(GROUPS) {
-        let at = gr * LANES;
-        for l in 0..LANES {
+    let mut u0 = [0.0f32; PAIR];
+    let mut u1 = [0.0f32; PAIR];
+    let mut s = [0.0f32; PAIR];
+    for pair in 0..(b.used * LANES).div_ceil(PAIR).min(N / PAIR) {
+        let at = pair * PAIR;
+        for l in 0..PAIR {
             let i = at + l;
             let a = mad::<FMA>(-(b.l[i] + damp * b.hand[i]), b.v[i], -b.k[i] * b.q[i]);
             b.v[i] += a;
@@ -196,14 +207,14 @@ pub struct Pushes<'a> {
 
 #[inline(always)]
 fn pushed_step_impl<const FMA: bool>(b: &mut Bank, damp: f32, phi: &[[f32; N]; 2], p: &Pushes) -> [f32; 3] {
-    let mut u0 = [0.0f32; LANES];
-    let mut u1 = [0.0f32; LANES];
-    let mut s = [0.0f32; LANES];
+    let mut u0 = [0.0f32; PAIR];
+    let mut u1 = [0.0f32; PAIR];
+    let mut s = [0.0f32; PAIR];
     let [s0, s1, s2, s3] = p.shape;
     let [f0, f1, f2, f3] = p.force;
-    for gr in 0..b.used.min(GROUPS) {
-        let at = gr * LANES;
-        for l in 0..LANES {
+    for pair in 0..(b.used * LANES).div_ceil(PAIR).min(N / PAIR) {
+        let at = pair * PAIR;
+        for l in 0..PAIR {
             let i = at + l;
             let d = mad::<FMA>(s0[i], f0, mad::<FMA>(s1[i], f1, mad::<FMA>(s2[i], f2, s3[i] * f3)));
             let v = b.v[i] + d;
@@ -226,10 +237,10 @@ dispatch! {
 
 #[inline(always)]
 fn step_impl<const FMA: bool>(b: &mut Bank, damp: f32) -> f32 {
-    let mut s = [0.0f32; LANES];
-    for gr in 0..b.used.min(GROUPS) {
-        let at = gr * LANES;
-        for l in 0..LANES {
+    let mut s = [0.0f32; PAIR];
+    for pair in 0..(b.used * LANES).div_ceil(PAIR).min(N / PAIR) {
+        let at = pair * PAIR;
+        for l in 0..PAIR {
             let i = at + l;
             let a = mad::<FMA>(-(b.l[i] + damp * b.hand[i]), b.v[i], -b.k[i] * b.q[i]);
             b.v[i] += a;

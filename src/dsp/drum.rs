@@ -205,7 +205,7 @@ impl Drum {
             }
         }
         if let Some(s) = self.snare.as_deref_mut() {
-            s.hear(&self.bank, (1.0 / self.fs) as f32);
+            s.hear(&self.bank);
         }
         for h in 0..2 {
             self.direct[h] = bank::direct(&self.bank, &self.push[h]);
@@ -401,8 +401,6 @@ impl Drum {
 
     /// The same with wires underneath, who have to be asked after each push.
     fn by_sample(&mut self, damp: f32, out: &mut [f32]) {
-        let dt = (1.0 / self.fs) as f32;
-        let inv = self.fs as f32;
         let patience = (0.0012 * self.fs) as u32;
         for o in out {
             let mut s;
@@ -432,7 +430,7 @@ impl Drum {
                 s += f * self.gritty_direct;
             }
             if let Some(w) = self.snare.as_deref_mut() {
-                s += snare::rattle(self.simd, w, &mut self.bank, dt, inv);
+                s += snare::rattle(self.simd, w, &mut self.bank);
             }
             *o += s;
         }
