@@ -33,7 +33,7 @@
 ## Done
 
 - After 0.2.0: Ring of the caixa can be turned while it sounds. The wires were put back
-  to rest under a head that was not, and flung off it at up to 23 dB above the stroke;
+  to rest under a head that was not, and flung off it at up to 28 dB above the stroke;
   now they stay where they are. The other drums no longer tick when they are tuned
   while they ring. No preset sounds any different
 - 0.2.0: the group plays by itself (twelve rhythms, one key a part); agogô,
