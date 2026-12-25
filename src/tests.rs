@@ -280,6 +280,108 @@ fn the_drums_are_in_tune() {
     }
 }
 
+/// What is left above five kilohertz, sample by sample.
+fn treble(x: &[f32]) -> Vec<f32> {
+    let mut s = [0.0f32; 6];
+    let mut one = |mut x: f32| {
+        let (soft, hard) = s.split_at_mut(2);
+        for s in soft {
+            *s += 0.72 * (x - *s);
+            x = *s;
+        }
+        for d in hard {
+            (x, *d) = (x - *d, x);
+        }
+        x.abs()
+    };
+    x.iter().map(|x| one(*x)).collect()
+}
+
+/// Wires that are tightened under a ringing head stay where they are. Put back
+/// to rest, they were flung off it, now and then at twenty times the stroke;
+/// they part from it and meet it again when they please, so it takes many
+/// moments to know.
+#[test]
+fn the_wires_can_be_tightened_while_the_head_rings() {
+    use crate::dsp::design::{Kind, designs};
+    use crate::dsp::drum::{Blow, Drum, Person, Setup};
+    use crate::dsp::strike::Stroke;
+    let run = |seed: u64, from: f32, to: f32, at: usize| {
+        let who = Person { cents: 4.0 * seed as f32, ring: 1.0, hard: 1.0, reach: 1.0, strength: 1.0 };
+        let mut d = Drum::new(&designs()[Kind::Caixa as usize], 48_000.0, who, seed);
+        d.retune(Setup { wires: from, ..Setup::default() });
+        d.hit(Blow { stroke: Stroke::Open, velocity: 0.8, wait: 0 });
+        let mut x = vec![0.0f32; 9_600];
+        for (i, c) in x.chunks_mut(32).enumerate() {
+            if i == at {
+                d.retune(Setup { wires: to, ..Setup::default() });
+            }
+            d.play(c, Some(0));
+        }
+        x
+    };
+    for seed in [1, 2, 3] {
+        for (a, b) in [(0.45, 1.0), (0.45, 0.1)] {
+            let still = [a, b].map(|v| run(seed, v, v, 0));
+            for at in (30..200).step_by(17) {
+                for (from, to) in [(a, b), (b, a)] {
+                    let x = run(seed, from, to, at);
+                    let after = |x: &[f32]| peak(&x[32 * at..]);
+                    // The head gives when all of them let go of it at once, but
+                    // that is no second stroke.
+                    let most = 3.0 * after(&still[0]).max(after(&still[1])).max(0.15 * peak(&still[0]));
+                    assert!(after(&x) < most, "drum {seed}, wires {from} to {to} after {:.0} ms: {} of at most {most}", at as f32 / 1.5, after(&x));
+                }
+            }
+        }
+    }
+}
+
+/// Nor do the other screws tick when they are turned while the drum rings.
+#[test]
+fn a_drum_can_be_tuned_while_it_rings() {
+    let fs = 48_000.0;
+    let run = |key: u8, id: P, from: f64, to: f64, at: usize| {
+        let p = bare();
+        p.set_plain(id.into(), from);
+        let mut c = p.controls();
+        let mut e = Engine::new(fs);
+        e.set_up(&c);
+        let mut out = vec![0.0f32; 9_600];
+        let mut right = [0.0f32; 48];
+        for (ms, l) in out.chunks_mut(48).enumerate() {
+            if ms == at {
+                p.set_plain(id.into(), to);
+                c = p.controls();
+            }
+            let beats = ms as f64 / 500.0;
+            e.begin(&c, Song { playing: true, beats, bar: 0.0, meter: 4.0, bpm: 120.0 });
+            if ms == 0 {
+                e.note_on(key, 0.8, 0);
+            }
+            e.process(&c, l, &mut right);
+        }
+        out
+    };
+    for (key, id, a, b) in [(38u8, P::CaixaRing, 1.0, 0.4), (38, P::CaixaRing, 1.0, 2.0), (38, P::CaixaTune, 0.0, 0.5), (36, P::Fundo2Tune, 0.0, 0.5), (36, P::Fundo2Ring, 1.0, 0.4), (43, P::DobraTune, -3.0, 3.0), (42, P::RepiqueTune, 0.0, 0.5)] {
+        let still = [a, b].map(|v| run(key, id, v, v, 0));
+        let top = peak(&still[0]);
+        assert!(top > 0.01, "key {key} is silent");
+        let high = still.each_ref().map(|x| treble(x));
+        for at in [27, 35, 48, 61, 77, 100, 131] {
+            for (from, to) in [(a, b), (b, a)] {
+                let x = run(key, id, from, to, at);
+                let w = at * 48..(at + 60) * 48;
+                let loud = still.iter().map(|x| peak(&x[w.clone()])).fold(0.10 * top, f32::max);
+                assert!(peak(&x[w.clone()]) < 2.0 * loud, "key {key}, {from} to {to} after {at} ms: {loud} -> {}", peak(&x[w.clone()]));
+                let least = high.iter().map(|x| peak(&x[(at - 15) * 48..w.end])).fold(0.007 * top, f32::max);
+                let seam = peak(&treble(&x)[w.clone()]);
+                assert!(seam < 3.0 * least, "key {key}, {from} to {to} after {at} ms, above 5 kHz: {least} -> {seam}");
+            }
+        }
+    }
+}
+
 /// Share of the energy above `hz`, dB.
 fn bright(x: &[f32], fs: f32, hz: f32) -> f32 {
     let k = 1.0 - (-std::f32::consts::TAU * hz / fs).exp();

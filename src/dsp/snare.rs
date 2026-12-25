@@ -135,6 +135,16 @@ impl Snare {
         }
     }
 
+    /// The same wires on another screw. They are where they were, or on the
+    /// head if it is already there; `b` has the voices that say where it is.
+    /// Put back to rest under a head that is not, they would be flung off it.
+    pub fn tighten(&mut self, to: Self, b: &Block) {
+        *self = Self { y: self.y, v: self.v, ..to };
+        for (y, across) in self.y.iter_mut().zip(&self.across) {
+            *y = across.iter().zip(&b.q).map(|(a, q)| a * q).sum::<f32>().max(*y);
+        }
+    }
+
     pub fn settle(&mut self) {
         self.y = [0.0; WIRES];
         self.v = [0.0; WIRES];

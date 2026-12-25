@@ -78,9 +78,43 @@ struct Seat {
     wait: [u32; 2],
     gain: [f32; 2],
     dirty: bool,
+    mend: Mend,
+}
+
+/// A drum that is tuned while it rings is another drum from one sample to
+/// the next. The difference is let go in a few milliseconds.
+#[derive(Clone, Copy, Default)]
+struct Mend {
+    /// The last sample there was.
+    last: f32,
+    torn: bool,
+    gap: [f32; 2],
+}
+
+impl Mend {
+    /// `keep` of the gap from one sample to the next, and what is given of it.
+    fn run(&mut self, x: &mut [f32], [keep, give]: [f32; 2]) {
+        if std::mem::take(&mut self.torn) {
+            self.gap = [self.last - x[0], 0.0];
+        }
+        if self.gap[0].abs() + self.gap[1].abs() > 1e-6 {
+            for x in x.iter_mut() {
+                *x += self.gap[0] + self.gap[1];
+                self.gap = [keep * self.gap[0], keep * (self.gap[1] + give * self.gap[0])];
+            }
+        }
+        self.last = x[x.len() - 1];
+    }
 }
 
 impl Seat {
+    /// Another setting, whether it rings or not.
+    fn retune(&mut self, set: Setup) {
+        self.mend.torn = !self.drum.is_idle();
+        self.drum.retune(set);
+        self.dirty = false;
+    }
+
     /// Samples to the nearer microphone.
     fn path(&self) -> u32 {
         self.wait[0].min(self.wait[1])
@@ -190,6 +224,9 @@ pub struct Section {
     fs: f64,
     rng: Rng,
     level: f32,
+    /// For the [`Mend`]s.
+    keep: f32,
+    give: f32,
     pub swing: [f32; SEATS],
 }
 
@@ -288,10 +325,12 @@ impl Section {
                 let row = side * ((n + 1.0) * 0.5).floor() / (of * 0.5) + if rack { 0.10 * ((i % 3) as f32 - 1.0) } else { 0.04 * rng.gauss() };
                 let mut drum = Drum::of(d, fs, who, 1000 * kind as u64 + i as u64 + 1, rough);
                 drum.floor = FLOOR / balance(kind);
-                Seat { drum, habit: 0.45 * rng.gauss(), drift: 0.0, row: if i == LEAD { 0.12 } else { row }, deep: if i == LEAD { -1.2 } else { 0.35 * rng.gauss() }, wait: [0; 2], gain: [0.0; 2], dirty: false }
+                Seat { drum, habit: 0.45 * rng.gauss(), drift: 0.0, row: if i == LEAD { 0.12 } else { row }, deep: if i == LEAD { -1.2 } else { 0.35 * rng.gauss() }, wait: [0; 2], gain: [0.0; 2], dirty: false, mend: Mend::default() }
             })
             .collect();
-        let mut s = Self { kind, seats, c: SectionControls::default(), common: Common::default(), fs, rng, level: 1.0, swing: [0.0; SEATS] };
+        // A gap closes in some four milliseconds, without a corner.
+        let (keep, give) = ((-1.0 / (0.001 * fs)).exp() as f32, (1.0 / (0.001 * fs)) as f32);
+        let mut s = Self { kind, seats, c: SectionControls::default(), common: Common::default(), fs, rng, level: 1.0, keep, give, swing: [0.0; SEATS] };
         s.arrange();
         s.catch_up(usize::MAX);
         s
@@ -365,8 +404,7 @@ impl Section {
                     return done;
                 }
                 if s.dirty && (pass == 1 || !s.drum.is_idle()) {
-                    s.drum.retune(set);
-                    s.dirty = false;
+                    s.retune(set);
                     done += 1;
                 }
             }
@@ -419,8 +457,7 @@ impl Section {
                 continue;
             }
             if s.dirty {
-                s.drum.retune(Setup { tune: self.c.tune, ring: self.c.ring, hard: self.c.hard, air: self.common.air, wires: self.common.wires });
-                s.dirty = false;
+                s.retune(Setup { tune: self.c.tune, ring: self.c.ring, hard: self.c.hard, air: self.common.air, wires: self.common.wires });
             }
             let wait = delay + (f64::from((l - first).min(3.4)) * sd) as u32;
             let v = (velocity * (1.0 + 0.06 * self.rng.gauss())).clamp(0.01, 1.0);
@@ -482,9 +519,11 @@ impl Section {
         for (i, s) in self.seats.iter_mut().enumerate() {
             if !heard[i] {
                 self.swing[i] *= 0.9;
+                s.mend = Mend::default();
                 continue;
             }
             let x = &mut xs[i][..n];
+            s.mend.run(x, [self.keep, self.give]);
             self.swing[i] = (self.swing[i] * 0.985).max(s.drum.swing);
             s.drum.swing = 0.0;
             let up = if i == LEAD { 1.7 * bal } else { bal };
