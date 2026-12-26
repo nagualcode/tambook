@@ -20,7 +20,7 @@ class Song:
         self.bpm, self.swing, self.ev, self.bar, self.steps, self.beat, self.held = bpm, swing, [], 0, steps, beat, []
     def early(self, s):
         if self.beat == 3: return (0, -.012, -.020)[s % 3]*self.swing
-        return (0, .004, -.030, -.024)[s % 4]*self.swing
+        return (0, -.010, -.032, -.024)[s % 4]*self.swing
     def hit(self, bar, step, note, vel):
         beats = (bar*self.steps+step)/self.beat+self.early(int(step)) if step == int(step) else (bar*self.steps+step)/self.beat
         t = max(0, beats*PPQ+random.gauss(0, .0016*self.bpm/60*PPQ)); self.ev.append((int(t), note, max(1, min(127, int(vel+random.gauss(0, 3))))))
@@ -122,12 +122,17 @@ def um_a_um():
 
 def roda():
     """For the presets called Rhythm: whole parts, one key each."""
-    s = Song(104)
-    s.hold(0, 1, 37)  # the call
-    for bar, bars, n in [(1, 4, 36), (5, 3.5, 38), (8.5, .5, 41), (9, 3.5, 40), (12.5, .5, 45)]: s.hold(bar, bars, n)
-    for i, n in enumerate((59, 57, 60, 55)): s.hold(13+i, 4-i, n)  # one section at a time
-    s.hold(17, 3, 40); s.hold(20, .5, 43); s.hold(20.5, 2, 40); s.hold(22, .25, 42); s.hold(22.5, 2, 47)
-    return s, 'Roda', 'the keys of a rhythm: call, parts, fills, sections, break, end'
+    s = Song(92)
+    s.hold(0, 4, 37)                                       # four bars that lead in
+    s.hold(4, 4, 36); s.hold(7, 1, 41)                     # A, and a little turn into every beat
+    s.hold(8, 4, 38); s.hold(11, 1, 43)                    # B, and two beats of something else, twice
+    s.hold(12, 12, 40); s.hold(15, 1, 45)                  # Full, and a whole bar that leads on
+    s.hold(16, 2, 42); s.hold(23.5, .5, 44)                # the break; later, hands off
+    s.hold(24, 4, 46)                                      # one asks, the group answers
+    for i, n in enumerate((59, 52, 55, 60)): s.hold(28+i, 4-i, n)  # one section at a time
+    s.hold(32, 8, 39)                                      # left alone
+    s.hold(40, 2, 47)
+    return s, 'Roda', 'the keys of a rhythm: intro, parts, fills, break, stop, call, sections, auto, end'
 
 if __name__ == '__main__':
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'grooves')

@@ -1,297 +1,199 @@
-//! The group playing by itself: twelve rhythms of Bahia, written down as who
-//! plays what on every sixteenth, and somebody in front to conduct them.
+//! The group playing by itself: twelve rhythms of Bahia, everything that
+//! interrupts them, and somebody in front to conduct it.
 //!
 //! The conductor counts in beats, the host's when the host is counting. A
-//! key is a gesture of his: it brings in a part of the rhythm, or one section
-//! alone, for as long as it is held. Nobody who comes in has to find the
-//! beat; it is already there.
+//! key is a gesture of his: it brings in a part of the rhythm, a turn, a
+//! break, or one section alone, for as long as it is held. Nobody who comes in
+//! has to find the beat; it is already there.
+//!
+//! What is written ([`score`], [`turns`]) is only the half of it. Weak
+//! strokes come and go, and the one in front talks between the others, more
+//! towards the end of a phrase. All of that hangs on the place in the song
+//! and on nothing else: the same bar is played the same way whenever it
+//! comes by, and what was heard is what is bounced.
+
+mod score;
+mod turns;
 
 use super::bloco::{SECTIONS, Who};
 use super::design::{ALL, Kind};
 use super::rng::Rng;
 use super::strike::Stroke;
+use score::{Line, TICKS};
+pub use score::{RHYTHMS, Rhythm, STEPS};
+use turns::{BREAKS, CALLS, ENDINGS, HALF, INTROS, SAYS, SHORT, Turn, WHOLE};
 
-pub const STEPS: usize = 16;
-type Row = &'static [u8; STEPS];
-
-/// One rhythm. `X` is loud, `x` is not, `r` buzzes; the timbau has `o` open,
-/// `s` slap and `+` bass; the irons `H` and `L` for the two bells, `o` and `+`
-/// for the triangle open and held. Where there are three rows, they are for
-/// the parts A, B and Full.
-pub struct Rhythm {
-    pub name: &'static str,
-    /// Where it likes to walk.
-    pub bpm: f32,
-    /// The line everybody carries in their head.
-    pub clave: Row,
-    /// Fundo II, Fundo I.
-    fundos: [Row; 2],
-    dobra: [Row; 3],
-    repique: [Row; 3],
-    caixa: [Row; 3],
-    timbau: [Row; 3],
-    irons: Row,
-    block: Row,
-}
-
-pub const RHYTHMS: [Rhythm; 12] = [
-    Rhythm {
-        name: "Samba-Reggae",
-        bpm: 112.0,
-        clave: b"X..x..x...x..x..",
-        fundos: [b"X.......X.......", b"....X.......X..."],
-        dobra: [b"X.....x.....xxxx", b"X..x..x.X..x..xx", b"X.xx..x.X.xx.xxx"],
-        repique: [b"x.X.x.X.x.X.x.X.", b"X.x.X.x.X.x.X.x.", b"XxxXxxXxxxXxxXxx"],
-        caixa: [b"x.r.x.r.x.r.x.r.", b"x.r.X.r.x.r.X.r.", b"X.r.X.r.X.r.X.rr"],
-        timbau: [b"o.ss+soo+ss+oooo", b"+ss+oo+s+ss+oooo", b"o.s.+.s.o.s.oooo"],
-        irons: b"o+++o+++o+++o+++",
-        block: b"X..x..x...x..x..",
-    },
-    Rhythm {
-        name: "Pixote",
-        bpm: 104.0,
-        clave: b"X..x..x...x..x..",
-        fundos: [b"X.......X.......", b"....X.......X..."],
-        dobra: [b"....xx......xx..", b"..x.xx....x.xx..", b"X.x.xx..X.x.xxxx"],
-        repique: [b"..x.X..x..x.X..x", b"x.x.X.xx..x.X.xx", b"X.xxX.xxX.xxX.xx"],
-        caixa: [b"x..x..x.x..x..x.", b"x.rx..x.x.rx..x.", b"X.rx.xx.X.rx.xx."],
-        timbau: [b"o.s.+soo+so.s.oo", b"o.ss+soo+so.ss+o", b"s.ss+soo+ss.sooo"],
-        irons: b"o+++o+++o+++o+++",
-        block: b"X..x..x...x..x..",
-    },
-    Rhythm {
-        name: "Tamanquinho",
-        bpm: 98.0,
-        clave: b"X.x..x.x..x.x...",
-        fundos: [b"X.....X.X.......", b"....X.......X..."],
-        dobra: [b"..x.x.....x.x...", b"X.x.x..xX.x.x.xx", b"X.xxx.xxX.xxxxxx"],
-        repique: [b"x.X.x.xx.xX.x.xx", b"X.X.x.xxX.X.x.xx", b"X.XXx.xxX.XXxxxx"],
-        caixa: [b"..r...x...r...x.", b"x.r.x.x.x.r.x.xx", b"X.r.x.xxX.r.x.xx"],
-        timbau: [b"o+ss+oo+s+oo+soo", b"s+ss+oo+ss+o+soo", b"s+ssooo+ss+soooo"],
-        irons: b"o+++o+++o+++o+++",
-        block: b"X.x..x.x..x.x...",
-    },
-    Rhythm {
-        name: "Samba Afro",
-        bpm: 96.0,
-        clave: b".x.x..x..x..x...",
-        fundos: [b"X...X...X...X...", b"..x...x...x...x."],
-        dobra: [b"....xxxx....xxxx", b"..x.xxxx..x.xxxx", b"X.x.xxxxX.x.xxxx"],
-        repique: [b".x.x..x..x..x...", b".x.x.xx..x.xx...", b"Xx.x.xx.Xx.xx.xx"],
-        caixa: [b"x.r.x.r.x.r.x.r.", b"x.r.X.r.x.r.X.r.", b"X.r.X.r.X.r.X.rr"],
-        timbau: [b"o.s.+soo.s.+.soo", b"o.ss+soo.ss+sooo", b"s.ss+ssos.ss+ooo"],
-        irons: b"o+++o+++o+++o+++",
-        block: b".x.x..x..x..x...",
-    },
-    Rhythm {
-        name: "Ijexá",
-        bpm: 82.0,
-        clave: b"X.X.x..xX.X.x.x.",
-        fundos: [b"X...X...X...X...", b"..x...x...x...x."],
-        dobra: [b"X.....x.X...x.x.", b"X...x.xxX.x.x.x.", b"X.x.x.xxX.x.xxxx"],
-        repique: [b"X..x..x.X..x..x.", b"X..x.xx.X..x.xx.", b"X.xx.xx.X.xx.xxx"],
-        caixa: [b"x...x...x...x...", b"x..rx...x..rx...", b"x..rx..rx..rx..r"],
-        timbau: [b"o..+o.s.o..+o.s.", b"o.+so.s.o.+so.oo", b"o.s+o.sso.s+o.oo"],
-        irons: b"H.H.L..LH.H.L.L.",
-        block: b"X.X.x..xX.X.x.x.",
-    },
-    Rhythm {
-        name: "Samba de Roda",
-        bpm: 94.0,
-        clave: b"X..x..x...x.x...",
-        fundos: [b"X.....x.X.....x.", b"....X.......X..."],
-        dobra: [b"..x.x..x..x.x.xx", b"X.x.x..xX.x.x.xx", b"X.xxx.xxX.xxxxxx"],
-        repique: [b"X..x..x.X..x.xx.", b"X.xx..x.X.xx.xx.", b"X.xx.xx.X.xx.xxx"],
-        caixa: [b"x.r.x.x.x.r.x.x.", b"x.r.x.rx.r.x.rx.", b"X.r.X.rxX.r.X.rr"],
-        timbau: [b"o.s.+soo.s.+sooo", b"o.ss+soo.ss+sooo", b"s.ss+soos.ss+ooo"],
-        irons: b"H..L.H.LH..L.H.L",
-        block: b"X..x..x...x.x...",
-    },
-    Rhythm {
-        name: "Pagodão",
-        bpm: 116.0,
-        clave: b"X..x..x..x..x...",
-        fundos: [b"X..x....X..x....", b"....X.......X..."],
-        dobra: [b"..x.xx....x.xx..", b"X.x.xxx.X.x.xxx.", b"X.xxxxx.X.xxxxxx"],
-        repique: [b"..x.X.xx..x.X.xx", b"x.x.X.xxx.x.X.xx", b"X.xxX.xxX.xxX.XX"],
-        caixa: [b"..X...X...X...X.", b"x.X.x.X.x.X.x.XX", b"x.r.X.r.x.r.X.rr"],
-        timbau: [b"+..s+oo++..s+oo+", b"+o.s+oo++o.s+ooo", b"so.ss+ooso.ss+oo"],
-        irons: b"o+++o+++o+++o+++",
-        block: b"X..x..x..x..x...",
-    },
-    Rhythm {
-        name: "Samba Duro",
-        bpm: 108.0,
-        clave: b"X.X..XX.X.X.X...",
-        fundos: [b"....X.......X...", b"X.......X......."],
-        dobra: [b"....xx......xx..", b"....xx.x..x.xx..", b"..x.xxxx.x.xxxxx"],
-        repique: [b"X.X..XX.X.X.X...", b"X.X.xXX.X.X.X.x.", b"X.X.XXX.X.X.XXXX"],
-        caixa: [b"X.r.xXr.X.r.X.r.", b"X.r.xXr.X.r.X.rr", b"X.r.XXr.X.r.XXrr"],
-        timbau: [b"o.ss+.s.o.ss+.so", b"o.ss+ss.o.ss+soo", b"s.ss+ssso.ss+ooo"],
-        irons: b"o+++o+++o+++o+++",
-        block: b"X.X..XX.X.X.X...",
-    },
-    Rhythm {
-        name: "Reggae-Samba",
-        bpm: 84.0,
-        clave: b"X..x..x.x.X.....",
-        fundos: [b"....xx......xx..", b"....xx......xx.."],
-        dobra: [b"X..x..x.x.X.....", b"X..x.xx.X..x.xx.", b"X.xx.xx.X.xx.xxx"],
-        repique: [b"X..xX..xX.X.....", b"X..xX..xX.x.X.x.", b"X..xX..xX.xxX.xx"],
-        caixa: [b"XrrxXrrxXrrxXrrx", b"XrrxXrrxXrrxXrrr", b"XrrXXrrXXrrXXrrr"],
-        timbau: [b"+...o.s.+...o.s.", b"+..so.s.+..so.oo", b"o.s.+.s.o.s.+.oo"],
-        irons: b"o+++o+++o+++o+++",
-        block: b"..x...x...x...x.",
-    },
-    Rhythm {
-        name: "Fricote",
-        bpm: 126.0,
-        clave: b"X..x..x...x..x..",
-        fundos: [b"X.......X.......", b"....X.......X..."],
-        dobra: [b"x..x.x..x..x.x..", b"x..xx.xxx..xx.xx", b"X.xxx.xxX.xxx.xx"],
-        repique: [b"x.X.x.X.x.X.x.X.", b"X.x.X.x.X.x.X.xx", b"XxxXxxXxXxxXxxXx"],
-        caixa: [b"x.r.x.r.x.r.x.r.", b"x.r.X.r.x.r.X.r.", b"X.r.X.r.X.r.X.rr"],
-        timbau: [b"o.s.+soo.s.+.soo", b"o.ss+soo.ss+sooo", b"s.ss+ssos.ss+ooo"],
-        irons: b"o+++o+++o+++o+++",
-        block: b"X..x..x...x..x..",
-    },
-    Rhythm {
-        name: "Marcha-Afro 2/4",
-        bpm: 93.0,
-        clave: b"X..X..X...X..X..",
-        fundos: [b"....X.......X...", b"X.......X......."],
-        dobra: [b"....xxx.....xxx.", b"xxxx.xxxxxxx.xxx", b"XXXX.xxxXXXX.xxx"],
-        repique: [b"xxXx..Xx.xX.xxXx", b"xxXx.xXxxxXx.xXx", b"XXXX.xX.XXXX.xXX"],
-        caixa: [b"xxrx.xrx.xrx.xrx", b"xxrx.xrxxxrx.xrx", b"XXrx.xrxXXrx.xrr"],
-        timbau: [b"o.s.+.s.o.s.+.oo", b"o.ss+ss.o.ss+soo", b"s.ss+ssos.ss+ooo"],
-        irons: b"o+++o+++o+++o+++",
-        block: b"X..X..X...X..X..",
-    },
-    Rhythm {
-        name: "Samba de Caboclo",
-        bpm: 110.0,
-        clave: b"....x.x.x.xx.xx.",
-        fundos: [b"X.......X.......", b"....X.......X..."],
-        dobra: [b"X...x.x.X...xxxx", b"X.xxx.xxX.xxx.xx", b"X.xxx.xxX.xxxxxx"],
-        repique: [b"X.X.X..X.X.X.X..", b"X.X.X.xX.X.X.X.x", b"X.X.X.XX.X.X.XXX"],
-        caixa: [b"x.r.x.r.x.r.x.r.", b"x.r.X.r.x.r.X.r.", b"X.r.X.r.X.r.X.rr"],
-        timbau: [b"ss+.oo+.ss+.oo+.", b"ss+.oo+.ss+.oooo", b"sss.ooo.sss.oooo"],
-        irons: b"o+++o+++o+++o+++",
-        block: b"....x.x.x.xx.xx.",
-    },
-];
-
-/// How everybody is called together: repiques and caixas.
-const INTRO: Row = b"....XxxxXxxxXxxx";
-/// The last bar, before the one that ends it.
-const ENDING: Row = b"X.xxX.xxX.X.X..X";
-
-/// A beat of something else: high drums, dobra, fundos, timbau.
-struct Fill([&'static [u8; 4]; 4]);
-const FILLS: [Fill; 3] = [Fill([b"xxxX", b"xxXX", b"X.X.", b"ssso"]), Fill([b"X.xX", b"xXxX", b"X.XX", b"o+o+"]), Fill([b"XXXX", b"XxXx", b"XXXX", b"ssss"])];
+/// Ticks in a bar.
+const BAR: i64 = 4 * TICKS as i64;
+/// Ticks in a sixteenth.
+const SIXTEENTH: usize = TICKS / 4;
 
 /// Beats closer than this are the same beat, however they were added up.
 const SAME: f64 = 1e-6;
 
-/// The third and fourth sixteenth of a beat come early; beats.
-const EARLY: [f64; 4] = [0.0, 0.004, -0.030, -0.024];
+/// How far off its place each sixteenth of a beat is, beats: the & comes
+/// early, and takes its neighbours along. Counted on the recordings of
+/// docs/ACOUSTICS.md.
+const EARLY: [f64; 5] = [0.0, -0.010, -0.032, -0.024, 0.0];
 
-impl Rhythm {
-    /// What `kind` has written for `step` of part 0, 1 or 2.
-    pub fn at(&self, kind: Kind, part: usize, step: usize) -> u8 {
-        let step = step % STEPS;
-        let part = part.min(2);
-        match kind {
-            Kind::FundoII => self.fundos[0][step],
-            Kind::FundoI => self.fundos[1][step],
-            Kind::Dobra => self.dobra[part][step],
-            Kind::Repique => self.repique[part][step],
-            Kind::Caixa => self.caixa[part][step],
-            Kind::Timbau => self.timbau[part][step],
-            Kind::Agogo => self.irons[step],
-            Kind::Bloco => self.block[step],
-            // The small ones sing the clave, and in the end fill it in.
-            Kind::Bacurinha => match self.clave[step] {
-                b'.' if part == 2 && step.is_multiple_of(2) => b'x',
-                b'x' if part == 2 => b'X',
-                c => c,
-            },
-            // Three drums to one player: the fundos in low and middle, and
-            // the dobra of the part before on top.
-            Kind::Virado => match (self.fundos[0][step], self.fundos[1][step]) {
-                (b'X', _) => b'1',
-                (_, b'X') => b'2',
-                (b'x', _) => b'a',
-                (_, b'x') => b'b',
-                _ if part == 0 => b'.',
-                _ => match self.dobra[part - 1][step] {
-                    b'X' => b'3',
-                    b'x' => b'c',
-                    _ => b'.',
-                },
-            },
-        }
+/// Auto: eight phrases of four bars, and round again. The part, whether a
+/// break opens it, and how it ends.
+const FORM: [(usize, bool, Way); 8] = [(0, false, Way::Short), (1, false, Way::Half), (2, false, Way::Short), (2, false, Way::Whole), (1, true, Way::Short), (0, false, Way::Half), (2, false, Way::Short), (2, false, Way::Whole)];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Way {
+    Short,
+    Half,
+    Whole,
+    Break,
+}
+
+impl Way {
+    fn of(n: u8) -> Self {
+        [Self::Short, Self::Half, Self::Whole][n.min(2) as usize]
     }
 
-    /// Bells rather than a triangle.
-    pub fn rings(&self) -> bool {
-        self.irons.iter().any(|c| matches!(c, b'H' | b'L'))
-    }
-
-    /// Whether anybody of this section has anything to do in it.
-    pub fn uses(&self, kind: Kind) -> bool {
-        (0..STEPS).any(|s| self.at(kind, 2, s) != b'.')
+    /// The `n`th of the kind that this rhythm likes.
+    fn pick(self, r: &Rhythm, n: i64) -> &'static Turn {
+        let (list, all): (&[u8], &'static [Turn]) = match self {
+            Self::Short => (r.ways.short, &SHORT),
+            Self::Half => (r.ways.half, &HALF),
+            Self::Whole => (r.ways.whole, &WHOLE),
+            Self::Break => (r.ways.breaks, &BREAKS),
+        };
+        &all[list[n.rem_euclid(list.len() as i64) as usize] as usize]
     }
 }
 
-/// The stroke, the drum and the arm behind a letter.
+/// A turn being played: which, the beat of it we are on, the beat it was
+/// taken up at and the one it is over at.
+#[derive(Clone, Copy)]
+struct Turning {
+    turn: &'static Turn,
+    way: Option<Way>,
+    at: usize,
+    from: usize,
+    long: usize,
+    force: f32,
+}
+
+/// What a section is told on a tick: a letter for everybody, one for whoever
+/// is in front, and how hard.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Word {
+    all: u8,
+    lead: u8,
+    force: f32,
+}
+
+/// The stroke, the drum and the arm behind a letter for everybody.
 fn blow(kind: Kind, c: u8) -> Option<(Stroke, Who, f32)> {
     use Kind::{Agogo, Bacurinha, Bloco, Caixa, Repique, Timbau, Virado};
     use Stroke::{Accent, Bass, Buzz, Muted, Open, Slap};
     Some(match (kind, c) {
         (_, b'.') => return None,
+        (_, b',') => (Open, Who::All, 0.41),
         (Repique | Bacurinha | Caixa, b'X') => (Accent, Who::All, 0.92),
         (Repique | Bacurinha | Caixa, b'r') => (Buzz, Who::All, 0.66),
+        (Repique | Bacurinha | Caixa, b'R') => (Buzz, Who::All, 1.0),
         (Bloco, b'X') => (Accent, Who::All, 0.88),
-        (Timbau, b's') => (Slap, Who::All, 0.86),
+        (Timbau, b'S') => (Slap, Who::All, 0.97),
+        (Timbau, b's') => (Slap, Who::All, 0.80),
         (Timbau, b'+') => (Bass, Who::All, 0.84),
-        (Timbau, _) => (Open, Who::All, 0.84),
+        (Timbau, b'O') => (Open, Who::All, 0.95),
+        (Timbau, _) => (Open, Who::All, 0.80),
         (Agogo, b'H') => (Open, Who::Rack(1), 0.88),
         (Agogo, b'L') => (Open, Who::Rack(0), 0.84),
         (Agogo, b'+') => (Muted, Who::Rack(2), 0.80),
         (Agogo, _) => (Open, Who::Rack(2), 0.86),
         (Virado, b'1'..=b'3') => (Open, Who::Rack(c - b'1'), 0.92),
         (Virado, b'a'..=b'c') => (Open, Who::Rack(c - b'a'), 0.70),
-        (Virado, b'X') => (Open, Who::Rack(2), 0.92),
-        (Virado, _) => (Open, Who::Rack(1), 0.70),
         (_, b'X') => (Open, Who::All, 0.95),
         _ => (Open, Who::All, 0.70),
     })
 }
 
+/// The same for the one in front.
+fn solo(kind: Kind, c: u8) -> Option<(Stroke, Who, f32)> {
+    use Stroke::{Accent, Bass, Open, Slap};
+    Some(match (kind, c) {
+        (Kind::Repique, b'L') => (Accent, Who::Lead, 0.97),
+        (Kind::Repique, b'l') => (Open, Who::Lead, 0.80),
+        (Kind::Timbau, b'L') => (Slap, Who::Lead, 0.97),
+        (Kind::Timbau, b'l') => (Open, Who::Lead, 0.86),
+        (Kind::Timbau, b'b') => (Bass, Who::Lead, 0.88),
+        _ => return None,
+    })
+}
+
+/// What a section has for the blow that everybody lands on.
+fn landing(r: &Rhythm, kind: Kind) -> u8 {
+    match kind {
+        Kind::Timbau => b'S',
+        Kind::Agogo if r.rings() => b'H',
+        Kind::Agogo => b'o',
+        Kind::Virado => b'1',
+        _ => b'X',
+    }
+}
+
+/// The line a turn has for a section.
+fn voice(t: &'static Turn, kind: Kind) -> &'static Line {
+    match kind {
+        Kind::Repique | Kind::Bacurinha => &t.high,
+        Kind::Caixa => &t.caixa,
+        Kind::Timbau => &t.timbau,
+        Kind::Dobra | Kind::Virado => &t.dobra,
+        Kind::FundoII | Kind::FundoI => &t.fundos,
+        Kind::Agogo | Kind::Bloco => &t.irons,
+    }
+}
+
+impl Turn {
+    fn beats(&self) -> usize {
+        [&self.high, &self.caixa, &self.timbau, &self.dobra, &self.fundos, &self.irons].into_iter().map(Line::beats).max().unwrap_or(4).max(4)
+    }
+}
+
 /// What a key means to the group.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cue {
-    /// Repiques and caixas call.
+    /// Four bars that lead in: the &, and turns into it.
     Intro,
+    /// One repique asks, the group answers.
+    Call,
     A,
     B,
     Full,
-    /// Everybody, one beat over and over.
+    /// Turns: of a beat, of two, of a whole bar.
     Fill(u8),
-    /// Hands off, and back in on the beat.
+    /// Two bars that everybody knows.
     Break,
+    /// Hands off, and back in on the beat.
+    Stop,
     /// The last bar, the one after it, and silence.
     End,
-    /// Parts and fills as they come, four bars at a time.
+    /// The whole performance, four bars at a time.
     Auto,
     /// One section, alone or with the others.
     Only(Kind),
 }
 
+impl Cue {
+    /// Says what the whole group is at.
+    fn is_whole(self) -> bool {
+        matches!(self, Self::A | Self::B | Self::Full | Self::Auto | Self::Intro | Self::Call)
+    }
+
+    /// Goes over the top of that.
+    fn is_turn(self) -> bool {
+        matches!(self, Self::Fill(_) | Self::Break)
+    }
+}
+
 /// The keys of the group: the left hand has everybody, the right hand one
 /// section at a time, and above E3 the drums answer blow by blow as always.
-pub const CUES: [(u8, Cue, &str); 20] = [
+pub const CUES: [(u8, Cue, &str); 22] = [
     (36, Cue::A, "A"),
     (37, Cue::Intro, "Intro"),
     (38, Cue::B, "B"),
@@ -300,7 +202,9 @@ pub const CUES: [(u8, Cue, &str); 20] = [
     (41, Cue::Fill(0), "Fill 1"),
     (42, Cue::Break, "Break"),
     (43, Cue::Fill(1), "Fill 2"),
+    (44, Cue::Stop, "Stop"),
     (45, Cue::Fill(2), "Fill 3"),
+    (46, Cue::Call, "Call"),
     (47, Cue::End, "End"),
     (48, Cue::Only(Kind::FundoII), "Fundo II"),
     (50, Cue::Only(Kind::FundoI), "Fundo I"),
@@ -348,14 +252,27 @@ struct Held {
     note: u8,
     cue: Cue,
     force: f32,
+    /// The bar it went down in, and what it counts its turns from.
+    since: i64,
+    turns: i64,
+    /// The ticks it is good for. A key is good while it is down; a pad waits
+    /// for the bar line, and one that leads somewhere is over when it is there.
+    from: i64,
+    till: i64,
     /// Finger, pedal, or a pad on the screen.
     finger: bool,
     pedal: bool,
     pad: bool,
 }
 
+impl Held {
+    fn is_good(&self, k: i64) -> bool {
+        self.from <= k && k < self.till
+    }
+}
+
 const HELD: usize = 24;
-const NOBODY: Held = Held { note: 0, cue: Cue::Break, force: 0.0, finger: false, pedal: false, pad: false };
+const NOBODY: Held = Held { note: 0, cue: Cue::Stop, force: 0.0, since: 0, turns: 0, from: i64::MIN, till: i64::MAX, finger: false, pedal: false, pad: false };
 
 /// What the picture wants to know.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -364,6 +281,7 @@ pub struct Shown {
     pub step: i32,
     /// 0 … 2, or −1 when the group as such is silent.
     pub part: i32,
+    /// 0 … 2 for the fills, 3 for a break, −1 for neither.
     pub fill: i32,
     pub bpm: f32,
 }
@@ -384,17 +302,17 @@ pub struct Conductor {
     heard: f64,
     /// Samples of this stretch already conducted.
     done: u32,
-    /// The last sixteenth given out.
+    /// The last tick given out.
     last: i64,
-    /// Auto: the bar it began in, the part, and the fill chosen for this phrase.
-    began: i64,
-    part: usize,
-    fill: Option<usize>,
-    last_fill: usize,
+    /// The bar line a turn has just led to, and whether it was a long one.
+    lands: Option<(i64, bool)>,
+    /// With nobody counting for us, how often we have begun: no two alike.
+    begun: i64,
     /// End: the bar that closes it, and what brought it.
     closing: Option<(i64, f32)>,
     rng: Rng,
-    /// Spread of a section around the beat, 0 … 2.
+    /// How loosely it is played, 0 … 2: the spread of a section around the
+    /// beat, and what people add and leave out. At 0 it is as written.
     pub loose: f32,
     shown: Shown,
 }
@@ -413,10 +331,8 @@ impl Conductor {
             heard: f64::NAN,
             done: 0,
             last: i64::MIN,
-            began: 0,
-            part: 0,
-            fill: None,
-            last_fill: usize::MAX,
+            lands: None,
+            begun: 0,
             closing: None,
             rng: Rng::new(0x0DA),
             loose: 1.0,
@@ -433,6 +349,7 @@ impl Conductor {
         self.count = 0;
         self.pedal = false;
         self.closing = None;
+        self.lands = None;
         self.counting = false;
         self.last = i64::MIN;
         self.shown = Shown { step: -1, part: -1, fill: -1, bpm: self.shown.bpm };
@@ -461,7 +378,19 @@ impl Conductor {
             if !self.counting || (there - self.at).abs() > 1e-3 {
                 if (there - self.at).abs() > 0.2 {
                     self.last = i64::MIN;
-                    self.began = self.began.min((there / 4.0).floor() as i64);
+                    self.lands = None;
+                    // For a key it is another place in the song; a pad has
+                    // only been told a different number.
+                    let (bar, moved) = (self.bar(there), ((there - self.at) / 4.0).round() as i64);
+                    for h in &mut self.held[..self.count] {
+                        if h.pad {
+                            h.since += moved;
+                            h.from = h.from.saturating_add(moved * BAR);
+                            h.till = h.till.saturating_add(moved * BAR);
+                        } else {
+                            h.since = h.since.min(bar);
+                        }
+                    }
                 }
                 self.at = there;
             }
@@ -469,8 +398,9 @@ impl Conductor {
         }
     }
 
-    fn top(&self, f: impl Fn(Cue) -> bool) -> Option<Held> {
-        self.held[..self.count].iter().rev().find(|h| f(h.cue)).copied()
+    /// The last one of its kind that is good on tick `k`.
+    fn top(&self, k: i64, f: impl Fn(Cue) -> bool) -> Option<Held> {
+        self.held[..self.count].iter().rev().find(|h| f(h.cue) && h.is_good(k)).copied()
     }
 
     fn bar(&self, at: f64) -> i64 {
@@ -484,100 +414,216 @@ impl Conductor {
         self.bar(self.at + 0.25)
     }
 
-    /// What `kind` plays on sixteenth `k`, and how hard. `on`: it goes with
-    /// the group.
-    fn score(&self, r: &Rhythm, kind: Kind, k: i64, on: bool) -> Option<(u8, f32)> {
-        let step = k.rem_euclid(STEPS as i64) as usize;
-        // The last bar, once it is there; until then everybody goes on.
-        if let Some((bar, force)) = self.closing
-            && k.div_euclid(STEPS as i64) >= bar
-        {
-            let here = k.div_euclid(STEPS as i64);
-            if !on || here > bar + 1 {
-                return None;
-            }
-            if here == bar + 1 {
-                let last = match kind {
-                    Kind::Timbau => b'o',
-                    Kind::Agogo if r.irons[0] == b'H' => b'H',
-                    Kind::Agogo => b'o',
-                    Kind::Virado => b'1',
-                    _ => b'X',
-                };
-                return (step == 0).then_some((last, 1.08 * force));
-            }
-            let c = match kind {
-                Kind::Agogo | Kind::Bloco => r.at(kind, self.part, step),
-                _ => ENDING[step],
+    /// 0 … 1, always the same for the same place in the song.
+    fn toss(&self, bar: i64, place: usize, what: usize) -> f32 {
+        let mut x = (bar + 7919 * self.begun * i64::from(!self.host)) as u64;
+        x = (x << 16 | (place << 8 | what) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        x = (x ^ x >> 30).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        x = (x ^ x >> 27).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((x ^ x >> 31) >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    /// Auto: the part that `gone` bars from the start belong to, and the turn
+    /// on this beat of it, if any.
+    fn page(r: &Rhythm, gone: i64, beat: usize, force: f32) -> (usize, Option<Turning>) {
+        let (phrase, bar) = (gone.div_euclid(4), gone.rem_euclid(4) as usize);
+        let place = phrase.rem_euclid(FORM.len() as i64) as usize;
+        let (part, opens, ends) = FORM[place];
+        // The lists go round, so that nobody hears the same one twice running.
+        let nth = |way: Way| {
+            let uses = |to: usize| FORM[..to].iter().filter(|f| if way == Way::Break { f.1 } else { f.2 == way }).count() as i64;
+            phrase.div_euclid(FORM.len() as i64) * uses(FORM.len()) + uses(place)
+        };
+        let turning = |way: Way, at: usize, from: usize| {
+            let turn = way.pick(r, nth(way));
+            Some(Turning { turn, way: Some(way), at, from, long: turn.beats(), force })
+        };
+        let from = match ends {
+            Way::Short => 3,
+            Way::Half => 2,
+            _ => 0,
+        };
+        let turn = if opens && bar < 2 {
+            turning(Way::Break, 4 * bar + beat, 0)
+        } else if bar == 3 && beat >= from {
+            turning(ends, beat, from)
+        } else {
+            None
+        };
+        (part, turn)
+    }
+
+    /// What the group as a whole is at on tick `k`: the part, the turn over
+    /// it, and how hard. Nothing if nobody has called the whole group.
+    fn page_at(&self, r: &Rhythm, k: i64) -> Option<(usize, Option<Turning>, f32)> {
+        let (bar, beat) = (k.div_euclid(BAR), k.rem_euclid(BAR) as usize / TICKS);
+        let whole = self.top(k, Cue::is_whole);
+        let long = |turn: &'static Turn, h: Held, way: Option<Way>| {
+            let long = turn.beats();
+            Some(Turning { turn, way, at: (4 * (bar - h.since)).rem_euclid(long as i64) as usize + beat, from: 0, long, force: h.force })
+        };
+        let (part, mut turn, force) = match whole {
+            None => (1, None, 1.0),
+            Some(h) => match h.cue {
+                Cue::A => (0, None, h.force),
+                Cue::Full => (2, None, h.force),
+                Cue::Auto => {
+                    let (part, turn) = Self::page(r, bar - h.since, beat, h.force);
+                    (part, turn, h.force)
+                }
+                Cue::Intro => (1, long(&INTROS[r.ways.intro as usize], h, None), h.force),
+                Cue::Call => {
+                    let round = h.turns + (bar - h.since).div_euclid(4);
+                    (1, long(&CALLS[r.ways.calls[round.rem_euclid(r.ways.calls.len() as i64) as usize] as usize], h, None), h.force)
+                }
+                _ => (1, None, h.force),
+            },
+        };
+        let over = self.top(k, Cue::is_turn);
+        if let Some(h) = over {
+            turn = match h.cue {
+                Cue::Fill(n) => long(Way::of(n).pick(r, h.turns + bar - h.since), h, Some(Way::of(n))),
+                _ => long(Way::Break.pick(r, h.turns + (bar - h.since).div_euclid(2)), h, Some(Way::Break)),
             };
-            return Some((c, force));
         }
-        if self.top(|c| c == Cue::Break).is_some() {
+        whole.or(over).map(|h| (part, turn, if whole.is_some() { force } else { h.force }))
+    }
+
+    /// Whether whoever is weak today plays all the same.
+    fn vary(&self, r: &Rhythm, kind: Kind, c: u8, bar: i64, step: usize) -> u8 {
+        use Kind::{Bacurinha, Caixa, Dobra, FundoI, FundoII, Repique, Timbau};
+        let odds = |x: f32| self.toss(bar, step, kind as usize) < x * self.loose;
+        match (kind, c) {
+            (Repique | Bacurinha | Caixa | Dobra, b'x') if odds(0.10) => b',',
+            (Repique | Caixa | Dobra, b',') if odds(0.16) => b'.',
+            (Repique | Caixa, b'.') if odds(0.08) => b',',
+            (Dobra, b'.') if !step.is_multiple_of(4) && odds(0.05) => b',',
+            (Timbau, b'o' | b's') if !step.is_multiple_of(4) && odds(0.08) => b',',
+            (Timbau, b'.') if odds(0.14) => b',',
+            // Whoever has the one steps up to it.
+            (FundoII | FundoI, b'.') if step == 15 && r.at(kind, 0, 0, 0) == b'X' && odds(0.16) => b'x',
+            _ => c,
+        }
+    }
+
+    /// What the one in front of `kind` puts in between.
+    fn says(&self, kind: Kind, part: usize, bar: i64, beat: usize, tick: usize) -> u8 {
+        let who = match kind {
+            Kind::Repique => 0,
+            Kind::Timbau => 1,
+            _ => return b'.',
+        };
+        // A bar each, more or less, and more towards the end of the phrase.
+        let turn = if (bar + who as i64).rem_euclid(2) == 0 { 1.0 } else { 0.35 };
+        let p = [0.12, 0.24, 0.34][part.min(2)] * [0.6, 1.0, 0.7, 1.5][beat] * [0.6, 1.0, 0.8, 1.4][bar.rem_euclid(4) as usize];
+        if self.toss(bar, beat, 32 + who) >= p * turn * self.loose {
+            return b'.';
+        }
+        let known = [3, 6, SAYS[who].len()][part.min(2)];
+        SAYS[who][(self.toss(bar, beat, 40 + who) * known as f32) as usize].at(0, tick)
+    }
+
+    /// The rhythm itself, as people play it.
+    fn groove(&self, r: &Rhythm, kind: Kind, part: usize, bar: i64, tick: usize, force: f32) -> Word {
+        let (beat, t) = (tick / TICKS, tick % TICKS);
+        let c = r.at(kind, part, (4 * bar).rem_euclid(16) as usize + beat, t);
+        let all = if self.loose > 0.0 && t.is_multiple_of(SIXTEENTH) { self.vary(r, kind, c, bar, tick / SIXTEENTH) } else { c };
+        let lead = if self.loose > 0.0 { self.says(kind, part, bar, beat, t) } else { b'.' };
+        Word { all, lead, force }
+    }
+
+    /// A turn, where it has something of its own for this section.
+    fn turned(&self, x: &Turning, kind: Kind, tick: usize) -> Option<Word> {
+        let t = tick % TICKS;
+        let c = voice(x.turn, kind).at(x.at, t);
+        if c == b'=' {
             return None;
         }
-        let alone = self.top(|c| c == Cue::Only(kind));
-        let whole = if on { self.top(|c| matches!(c, Cue::A | Cue::B | Cue::Full | Cue::Auto | Cue::Intro)) } else { None };
-        let fill = self.top(|c| matches!(c, Cue::Fill(_)));
-        let called = match (whole, alone, fill) {
-            (Some(h), _, _) | (None, Some(h), _) => h,
-            (None, None, Some(h)) if on => h,
-            _ => return None,
-        };
-        let which = match fill {
-            Some(Held { cue: Cue::Fill(n), .. }) => Some(n as usize),
-            _ if called.cue == Cue::Auto && step >= 12 => self.fill,
-            _ => None,
-        };
-        if let Some(n) = which {
-            let f = &FILLS[n % 3].0;
-            let c = match kind {
-                Kind::Repique | Kind::Bacurinha | Kind::Caixa => f[0][step % 4],
-                Kind::Dobra | Kind::Virado => f[1][step % 4],
-                Kind::FundoII | Kind::FundoI => f[2][step % 4],
-                Kind::Timbau => f[3][step % 4],
-                Kind::Agogo | Kind::Bloco => r.at(kind, 2, step),
-            };
+        let gone = (x.at.saturating_sub(x.from) as f32 + t as f32 / TICKS as f32) / (x.long - x.from) as f32;
+        let force = x.force * (x.turn.grow + (1.05 - x.turn.grow) * gone);
+        let (all, lead) = match (kind, c) {
+            (Kind::Repique | Kind::Timbau, b'L' | b'l' | b'b') => (b'.', c),
+            (Kind::Bacurinha, b'L' | b'l') => (b'.', b'.'),
+            (Kind::FundoII, b'2') | (Kind::FundoI, b'1') => (b'X', b'.'),
+            (Kind::FundoII | Kind::FundoI, b'1' | b'2') => (b'.', b'.'),
             // The rack runs down its three drums.
-            let c = if kind == Kind::Virado && c != b'.' { b"3221"[step % 4] } else { c };
-            return Some((c, fill.map_or(called.force, |h| h.force)));
+            (Kind::Virado, b'X') => (b"3221"[t / SIXTEENTH], b'.'),
+            (Kind::Virado, b'x') => (b"cbba"[t / SIXTEENTH], b'.'),
+            (Kind::Virado, _) => (b'.', b'.'),
+            _ => (c, b'.'),
+        };
+        Some(Word { all, lead, force })
+    }
+
+    /// What `kind` is told on tick `k`, or nothing if it is not in at all.
+    /// `on`: it goes with the group.
+    fn word(&self, r: &Rhythm, kind: Kind, k: i64, on: bool) -> Option<Word> {
+        let (bar, tick) = (k.div_euclid(BAR), k.rem_euclid(BAR) as usize);
+        let (beat, t) = (tick / TICKS, tick % TICKS);
+        // The last bar, once it is there; until then everybody goes on.
+        if let Some((last, force)) = self.closing
+            && bar >= last
+        {
+            if !on || bar > last + 1 {
+                return None;
+            }
+            if bar == last + 1 {
+                return Some(Word { all: if tick == 0 { landing(r, kind) } else { b'.' }, lead: b'.', force: 1.08 * force });
+            }
+            let turn = &ENDINGS[r.ways.ending as usize];
+            return self.turned(&Turning { turn, way: None, at: beat, from: 0, long: 4, force }, kind, tick);
         }
-        let c = match called.cue {
-            Cue::Intro => match kind {
-                Kind::Repique | Kind::Caixa => INTRO[step],
-                _ => b'.',
-            },
-            Cue::A => r.at(kind, 0, step),
-            Cue::B => r.at(kind, 1, step),
-            Cue::Full => r.at(kind, 2, step),
-            Cue::Auto => r.at(kind, self.part, step),
-            // Alone, the harder the key the fuller the part; a note drawn with a
-            // mouse is somewhere in the middle.
-            _ => r.at(
-                kind,
-                if called.force < 0.60 {
+        if self.top(k, |c| c == Cue::Stop).is_some() {
+            return None;
+        }
+        let alone = self.top(k, |c| c == Cue::Only(kind));
+        let page = self.page_at(r, k);
+        let (part, turn, force) = match (page, alone) {
+            (Some(p), _) if on => p,
+            (p, Some(h)) => {
+                // Alone, the harder the key the fuller the part; a note drawn
+                // with a mouse is somewhere in the middle. It goes along with
+                // a turn, not with a part.
+                let part = if h.force < 0.60 {
                     0
-                } else if called.force < 0.92 {
+                } else if h.force < 0.92 {
                     1
                 } else {
                     2
-                },
-                step,
-            ),
+                };
+                (part, p.and_then(|p| p.1).filter(|_| self.top(k, Cue::is_turn).is_some()), h.force)
+            }
+            _ => return None,
         };
-        Some((c, called.force))
+        let mut w = turn.and_then(|x| self.turned(&x, kind, tick)).unwrap_or_else(|| {
+            // Four bars breathe.
+            let breath = 1.0 + self.loose.min(1.0) * [0.02, -0.03, 0.0, 0.03][bar.rem_euclid(4) as usize];
+            self.groove(r, kind, part, bar, tick, force * breath)
+        });
+        // Where a turn has led to, everybody lands.
+        if let Some((there, long)) = self.lands
+            && there == k
+            && t == 0
+            && (long || !matches!(kind, Kind::FundoII | Kind::FundoI | Kind::Dobra | Kind::Virado))
+        {
+            w = Word { all: landing(r, kind), lead: b'.', force: 1.06 * force };
+        }
+        Some(w)
     }
 
     fn give(&mut self, r: &Rhythm, kind: Kind, k: i64, on: bool, wait: u32, give: &mut impl FnMut(Order)) {
-        let Some((c, force)) = self.score(r, kind, k, on) else { return };
-        let Some((stroke, who, v)) = blow(kind, c) else { return };
-        let v = v * force * (0.94 + 0.11 * self.rng.uniform() as f32);
-        // A section is one breath early or late now and then.
-        let late = 0.0022 * f64::from(self.loose) * self.rng.uniform() * self.fs;
-        give(Order { kind, stroke, who, velocity: v.clamp(0.02, 1.0), wait: wait + late as u32 });
+        let Some(w) = self.word(r, kind, k, on) else { return };
+        for (stroke, who, v) in [blow(kind, w.all), solo(kind, w.lead)].into_iter().flatten() {
+            let v = v * w.force * (0.94 + 0.11 * self.rng.uniform() as f32);
+            // A section is one breath early or late now and then.
+            let late = 0.0022 * f64::from(self.loose) * self.rng.uniform() * self.fs;
+            give(Order { kind, stroke, who, velocity: v.clamp(0.02, 1.0), wait: wait + late as u32 });
+        }
     }
 
     fn onset(k: i64) -> f64 {
-        0.25 * k as f64 + EARLY[k.rem_euclid(4) as usize]
+        let (n, part) = (k.rem_euclid(TICKS as i64) as usize / SIXTEENTH, k.rem_euclid(SIXTEENTH as i64) as f64 / SIXTEENTH as f64);
+        k as f64 / TICKS as f64 + EARLY[n] + (EARLY[n + 1] - EARLY[n]) * part
     }
 
     /// Conduct up to sample `to` of this stretch.
@@ -591,6 +637,7 @@ impl Conductor {
             self.shown.step = -1;
             self.shown.part = -1;
             self.shown.fill = -1;
+            self.lands = None;
             if !self.host {
                 self.counting = false;
             }
@@ -598,19 +645,22 @@ impl Conductor {
             self.done = to;
             return;
         }
-        let mut k = (self.at * 4.0).floor() as i64 - 1;
+        let mut k = (self.at * TICKS as f64).floor() as i64 - 1;
         while Self::onset(k) < end - SAME {
             let t = Self::onset(k);
             if t >= self.at - SAME && k > self.last {
                 self.last = k;
-                self.turn_page(k);
                 let wait = self.done + ((t - self.at) / self.pace).round() as u32;
                 for kind in ALL {
                     self.give(r, kind, k, on[kind as usize], wait, give);
                 }
-                self.show(k);
+                self.turn_page(r, k);
+                if self.held[..self.count].iter().any(|h| h.till <= k + 1) {
+                    self.held[..self.count].iter_mut().for_each(|h| h.pad &= h.till > k + 1);
+                    self.sweep();
+                }
                 if let Some((bar, _)) = self.closing
-                    && k.div_euclid(STEPS as i64) > bar
+                    && k.div_euclid(BAR) > bar
                 {
                     // That was it.
                     self.closing = None;
@@ -629,49 +679,20 @@ impl Conductor {
         self.done = 0;
     }
 
-    fn show(&mut self, k: i64) {
-        self.shown.step = k.rem_euclid(STEPS as i64) as i32;
-        let whole = self.top(|c| matches!(c, Cue::A | Cue::B | Cue::Full | Cue::Auto | Cue::Intro));
-        self.shown.part = match whole.map(|h| h.cue) {
-            Some(Cue::A) => 0,
-            Some(Cue::B) => 1,
-            Some(Cue::Full) => 2,
-            Some(Cue::Auto) => self.part as i32,
-            _ => -1,
-        };
-        self.shown.fill = match self.top(|c| matches!(c, Cue::Fill(_))).map(|h| h.cue) {
-            Some(Cue::Fill(n)) => i32::from(n),
-            _ if matches!(whole.map(|h| h.cue), Some(Cue::Auto)) && self.shown.step >= 12 => self.fill.map_or(-1, |f| f as i32),
-            _ => -1,
-        };
-    }
-
-    /// Auto, at the start of a bar: every four of them something changes, and
-    /// the last beat before that says so.
-    fn turn_page(&mut self, k: i64) {
-        if k.rem_euclid(STEPS as i64) != 0 || self.top(|c| c == Cue::Auto).is_none() {
+    /// After tick `k`: what there is to see, and where it leads.
+    fn turn_page(&mut self, r: &Rhythm, k: i64) {
+        self.shown.step = (k.rem_euclid(BAR) as usize / SIXTEENTH) as i32;
+        if k.rem_euclid(SIXTEENTH as i64) != 0 {
             return;
         }
-        let gone = k.div_euclid(STEPS as i64) - self.began;
-        if gone > 0 && gone % 4 == 0 {
-            self.part = self.next_part();
-        }
-        self.fill = None;
-        if gone >= 0 && gone % 4 == 3 {
-            let n = (self.rng.uniform() * 3.0) as usize;
-            let n = if n == self.last_fill { (n + 1) % 3 } else { n };
-            self.last_fill = n;
-            self.fill = Some(n);
-        }
-    }
-
-    fn next_part(&mut self) -> usize {
-        let x = self.rng.uniform();
-        match self.part {
-            0 => 1 + usize::from(x >= 0.78),
-            1 => 2 * usize::from(x < 0.68),
-            _ => usize::from(x < 0.62),
-        }
+        let whole = self.top(k, Cue::is_whole).filter(|h| !matches!(h.cue, Cue::Intro | Cue::Call));
+        let page = self.page_at(r, k);
+        self.shown.part = page.filter(|_| whole.is_some()).map_or(-1, |p| p.0 as i32);
+        let turn = page.and_then(|p| p.1);
+        self.shown.fill = turn.and_then(|x| x.way).map_or(-1, |w| w as i32);
+        // Every turn ends on a bar line.
+        let next = (k.div_euclid(BAR) + 1) * BAR;
+        self.lands = turn.filter(|x| x.at + 1 == x.long && self.closing.is_none()).map(|x| (next, x.way != Some(Way::Short)));
     }
 
     /// A key goes down at sample `wait` (call [`Self::advance`] first).
@@ -682,6 +703,7 @@ impl Conductor {
             self.at = 0.0;
             self.last = i64::MIN;
             self.counting = true;
+            self.begun += 1;
         }
         if self.closing.is_some() {
             self.closing = None;
@@ -689,54 +711,78 @@ impl Conductor {
         }
         let force = 0.62 + 0.42 * velocity.clamp(0.0, 1.0);
         // The last sixteenth that has begun.
-        let mut k = (self.at * 4.0).floor() as i64 + 1;
+        let six = SIXTEENTH as i64;
+        let mut k = ((self.at * 4.0).floor() as i64 + 1) * six;
         while Self::onset(k) > self.at + SAME {
-            k -= 1;
+            k -= six;
         }
-        let before: [bool; SECTIONS] = std::array::from_fn(|s| self.score(r, ALL[s], k, on[s]).is_some());
-        match cue {
-            Cue::End => {
-                self.closing = Some((self.bar_meant(), force));
-            }
-            Cue::Auto => {
-                self.began = self.bar_meant();
-                self.part = 0;
-                self.fill = None;
-            }
-            _ => {}
-        }
-        if cue != Cue::End {
-            self.held[..self.count].iter_mut().for_each(|h| h.pad &= !(pad && Self::rivals(h.cue, cue)));
-            self.sweep();
-            if let Some(i) = (0..self.count).find(|i| self.held[*i].note == note) {
-                self.held.copy_within(i + 1..self.count, i);
-                self.count -= 1;
-            }
-            if self.count == HELD {
-                self.held.copy_within(1.., 0);
-                self.count -= 1;
-            }
-            self.held[self.count] = Held { note, cue, force, finger: !pad, pedal: false, pad };
-            self.count += 1;
+        let before: [bool; SECTIONS] = std::array::from_fn(|s| self.word(r, ALL[s], k, on[s]).is_some());
+        if cue == Cue::End {
+            self.closing = Some((self.bar_meant(), force));
+        } else if pad {
+            self.press_pad(note, cue, force, k);
+        } else {
+            self.hold(Held { note, cue, force, since: self.bar_meant(), finger: true, ..NOBODY });
         }
         // A hair late is still on the beat: whoever was silent plays the
         // sixteenth that has just gone by.
         let late = 4.0 * (self.at - Self::onset(k));
-        if (-1e-3..0.42).contains(&late) && (late > 4.0 * SAME || k == self.last) {
+        if (-1e-3..0.42).contains(&late) && (late > 4.0 * SAME || k <= self.last) {
             for s in 0..SECTIONS {
                 if !before[s] {
                     self.give(r, ALL[s], k, on[s], self.done, give);
                 }
             }
             self.last = self.last.max(k);
-            self.show(k);
+            self.turn_page(r, k);
         }
     }
 
-    /// Two pads that cannot both be lit.
-    fn rivals(a: Cue, b: Cue) -> bool {
-        let whole = |c| matches!(c, Cue::A | Cue::B | Cue::Full | Cue::Auto | Cue::Intro);
-        (whole(a) && whole(b)) || (matches!(a, Cue::Fill(_)) && matches!(b, Cue::Fill(_)))
+    /// The latest is on top of the others.
+    fn hold(&mut self, h: Held) {
+        if let Some(i) = (0..self.count).find(|i| self.held[*i].note == h.note) {
+            self.held.copy_within(i + 1..self.count, i);
+            self.count -= 1;
+        }
+        if self.count == HELD {
+            self.held.copy_within(1.., 0);
+            self.count -= 1;
+        }
+        // Which turn it is goes by the place in the song, so that it is the
+        // same one next time; with no song, by how often we began.
+        let turns = if self.host { h.since.div_euclid(4) + h.since.rem_euclid(4) } else { self.begun - 1 + h.since };
+        self.held[self.count] = Held { turns, ..h };
+        self.count += 1;
+    }
+
+    /// A pad on the screen, where nobody can be expected to click on the
+    /// beat: a part waits for the bar line, a turn leads to the next one and
+    /// is over, and after a way in there is something to have come into.
+    fn press_pad(&mut self, note: u8, cue: Cue, force: f32, k: i64) {
+        let playing = self.held[..self.count].iter().any(|h| h.is_good(k) && (h.cue.is_whole() || h.cue.is_turn()));
+        let line = if playing { self.bar(self.at) + i64::from(self.at.rem_euclid(4.0) > SAME) } else { self.bar_meant() };
+        let from = if playing { line * BAR } else { i64::MIN };
+        let pad = Held { note, cue, force, since: line, from, pad: true, ..NOBODY };
+        match cue {
+            Cue::Fill(_) => {
+                let bar = self.bar_meant();
+                self.hold(Held { since: bar, from: i64::MIN, till: (bar + 1) * BAR, ..pad });
+            }
+            Cue::Break => self.hold(Held { till: (line + 2) * BAR, ..pad }),
+            Cue::Intro | Cue::Call => {
+                let till = (line + 4) * BAR;
+                if !self.held[..self.count].iter().any(|h| h.cue.is_whole() && h.till == i64::MAX) {
+                    self.hold(Held { note: 39, cue: Cue::Auto, since: line + 4, from: till, ..pad });
+                }
+                self.hold(Held { till, ..pad });
+            }
+            c if c.is_whole() => {
+                let others = self.held[..self.count].iter_mut().filter(|h| h.pad && h.cue.is_whole());
+                others.for_each(|h| h.till = h.till.min(if playing { line * BAR } else { k }));
+                self.hold(pad);
+            }
+            _ => self.hold(Held { from: i64::MIN, ..pad }),
+        }
     }
 
     pub fn release(&mut self, note: u8) {
@@ -763,6 +809,11 @@ impl Conductor {
         for h in &mut self.held[..self.count] {
             any |= h.note == note && h.pad;
             h.pad &= h.note != note;
+        }
+        // Nobody is left waiting for a way in that is not coming.
+        let next = self.last.saturating_add(1);
+        if any && !self.held[..self.count].iter().any(|h| (h.finger || h.pedal || h.pad) && h.is_good(next)) {
+            self.held[..self.count].iter_mut().for_each(|h| h.pad = false);
         }
         self.sweep();
         any
@@ -797,50 +848,71 @@ mod tests {
     use super::*;
 
     const FS: f64 = 48_000.0;
+    const BEAT: u64 = 24_000;
     const ALL_ON: [bool; SECTIONS] = [true; SECTIONS];
 
-    /// Orders over `beats` beats at 120 with the host playing from `from`, in
-    /// blocks of `block`; `keys`: (beat, note, down).
-    fn play(r: &Rhythm, from: f64, beats: f64, block: u32, playing: bool, keys: &[(f64, u8, bool)]) -> Vec<(u64, Order)> {
-        play_in(4.0, r, from, beats, block, playing, keys)
+    struct Take {
+        meter: f64,
+        from: f64,
+        beats: f64,
+        block: u32,
+        playing: bool,
+        loose: f32,
     }
 
-    /// The same, with so many quarter notes to a bar.
-    fn play_in(meter: f64, r: &Rhythm, from: f64, beats: f64, block: u32, playing: bool, keys: &[(f64, u8, bool)]) -> Vec<(u64, Order)> {
-        let mut c = Conductor::new(FS);
-        c.loose = 0.0;
-        let (mut out, mut t) = (Vec::new(), 0u64);
-        let per = 60.0 / 120.0 * FS;
-        while (t as f64) < beats * per {
-            c.next_stretch();
-            let b = from + t as f64 / per;
-            c.locate(Song { playing, beats: b, bar: (b / meter).floor() * meter, meter, bpm: 120.0 }, None, 100.0);
-            for &(kb, note, down) in keys {
-                let s = (kb * per).round() as u64;
-                if s >= t && s < t + u64::from(block) {
-                    c.advance((s - t) as u32, r, &ALL_ON, &mut |o| out.push((t + u64::from(o.wait), o)));
-                    if down { c.press(note, 1.0, false, r, &ALL_ON, &mut |o| out.push((t + u64::from(o.wait), o))) } else { c.release(note) }
-                }
-            }
-            c.advance(block, r, &ALL_ON, &mut |o| out.push((t + u64::from(o.wait), o)));
-            t += u64::from(block);
+    impl Default for Take {
+        fn default() -> Self {
+            Self { meter: 4.0, from: 0.0, beats: 16.0, block: 256, playing: true, loose: 0.0 }
         }
-        // The last block may run over.
-        out.retain(|(t, _)| (*t as f64) < beats * per - 1.0);
-        out
     }
 
+    impl Take {
+        /// Orders over so many beats at 120; `keys`: (beat, note, down).
+        fn play(&self, r: &Rhythm, keys: &[(f64, u8, bool)]) -> Vec<(u64, Order)> {
+            let mut c = Conductor::new(FS);
+            c.loose = self.loose;
+            let (mut out, mut t) = (Vec::new(), 0u64);
+            let per = BEAT as f64;
+            while (t as f64) < self.beats * per {
+                c.next_stretch();
+                let b = self.from + t as f64 / per;
+                c.locate(Song { playing: self.playing, beats: b, bar: (b / self.meter).floor() * self.meter, meter: self.meter, bpm: 120.0 }, None, 100.0);
+                for &(kb, note, down) in keys {
+                    let s = (kb * per).round() as u64;
+                    if s >= t && s < t + u64::from(self.block) {
+                        c.advance((s - t) as u32, r, &ALL_ON, &mut |o| out.push((t + u64::from(o.wait), o)));
+                        if down { c.press(note, 1.0, false, r, &ALL_ON, &mut |o| out.push((t + u64::from(o.wait), o))) } else { c.release(note) }
+                    }
+                }
+                c.advance(self.block, r, &ALL_ON, &mut |o| out.push((t + u64::from(o.wait), o)));
+                t += u64::from(self.block);
+            }
+            // The last block may run over.
+            out.retain(|(t, _)| (*t as f64) < self.beats * per - 1.0);
+            out
+        }
+    }
+
+    fn play(r: &Rhythm, from: f64, beats: f64, block: u32, playing: bool, keys: &[(f64, u8, bool)]) -> Vec<(u64, Order)> {
+        Take { from, beats, block, playing, ..Take::default() }.play(r, keys)
+    }
+
+    /// Strokes written for two bars of a part.
     fn count(r: &Rhythm, part: usize) -> usize {
-        ALL.iter().map(|k| (0..STEPS).filter(|s| r.at(*k, part, *s) != b'.').count()).sum()
+        ALL.iter().map(|k| (0..8 * TICKS).filter(|t| r.at(*k, part, t / TICKS, t % TICKS) != b'.').count()).sum()
+    }
+
+    fn turns() -> Vec<(&'static str, &'static Turn)> {
+        [("short", &SHORT[..]), ("half", &HALF), ("whole", &WHOLE), ("break", &BREAKS), ("call", &CALLS), ("intro", &INTROS), ("ending", &ENDINGS)].into_iter().flat_map(|(n, l)| l.iter().map(move |t| (n, t))).collect()
     }
 
     #[test]
     fn a_part_is_played_as_written() {
         for r in &RHYTHMS {
             for (note, part) in [(36, 0), (38, 1), (40, 2)] {
-                // Two bars and a hair, so that the early ones of the third do not count.
+                // Two bars less a hair, so that the early ones of the third do not count.
                 let o = play(r, 0.0, 7.95, 256, true, &[(0.0, note, true)]);
-                assert_eq!(o.len(), 2 * count(r, part), "{} {part}", r.name);
+                assert_eq!(o.len(), count(r, part), "{} {part}", r.name);
             }
         }
     }
@@ -848,29 +920,49 @@ mod tests {
     #[test]
     fn a_host_that_counts_in_two_gets_the_whole_part() {
         for r in &RHYTHMS {
-            let four = play(r, 0.0, 15.9, 256, true, &[(0.0, 40, true)]);
-            let two = play_in(2.0, r, 0.0, 15.9, 256, true, &[(0.0, 40, true)]);
+            let four = Take { beats: 15.9, ..Take::default() }.play(r, &[(0.0, 40, true)]);
+            let two = Take { beats: 15.9, meter: 2.0, ..Take::default() }.play(r, &[(0.0, 40, true)]);
             assert_eq!(four.len(), two.len(), "{}", r.name);
             assert!(four.iter().zip(&two).all(|(a, b)| a.0 == b.0 && a.1.kind == b.1.kind && a.1.stroke == b.1.stroke));
         }
         // Counting in three, every bar starts at the beginning.
-        let r = &RHYTHMS[0];
-        let three = play_in(3.0, r, 0.0, 9.0, 256, true, &[(0.0, 40, true)]);
+        let three = Take { beats: 9.0, meter: 3.0, ..Take::default() }.play(&RHYTHMS[0], &[(0.0, 40, true)]);
         for bar in 0..3 {
-            assert!(three.iter().any(|(t, o)| o.kind == Kind::Repique && t.abs_diff(bar * 72_000) <= 1), "{bar}");
+            assert!(three.iter().any(|(t, o)| o.kind == Kind::Repique && t.abs_diff(bar * 3 * BEAT) <= 1), "{bar}");
         }
     }
 
     #[test]
     fn the_block_size_is_nobodys_business() {
         let r = &RHYTHMS[0];
-        let keys = [(0.0, 36, true), (3.3, 38, true), (9.02, 41, true), (10.0, 41, false), (13.1, 38, false), (17.0, 48, true)];
-        let a = play(r, 0.0, 24.0, 64, true, &keys);
-        let b = play(r, 0.0, 24.0, 1024, true, &keys);
-        assert_eq!(a.len(), b.len());
-        for ((x, p), (y, q)) in a.iter().zip(&b) {
-            assert!(x.abs_diff(*y) <= 1 && p.kind == q.kind && p.stroke == q.stroke, "{x} {p:?} / {y} {q:?}");
+        let keys = [(0.0, 36, true), (3.3, 38, true), (9.02, 41, true), (10.0, 41, false), (13.1, 38, false), (17.0, 48, true), (20.0, 45, true), (24.0, 45, false), (28.0, 42, true)];
+        for loose in [0.0, 1.0] {
+            let go = |block| {
+                let mut c = Take { beats: 36.0, block, loose, ..Take::default() }.play(r, &keys);
+                // Who breathes when is a matter of taste.
+                c.sort_by_key(|(t, o)| (*t / 300, o.kind as usize, o.stroke as usize));
+                c
+            };
+            let (a, b) = (go(64), go(1024));
+            assert_eq!(a.len(), b.len());
+            for ((x, p), (y, q)) in a.iter().zip(&b).filter(|_| loose == 0.0) {
+                assert!(x.abs_diff(*y) <= 1 && p.kind == q.kind && p.stroke == q.stroke, "{x} {p:?} / {y} {q:?}");
+            }
         }
+    }
+
+    #[test]
+    fn the_same_bar_is_played_the_same_way_every_time() {
+        let r = &RHYTHMS[0];
+        let take = |from: f64, key: u8| Take { from, beats: 32.0, loose: 1.0, ..Take::default() }.play(r, &[(0.0, key, true)]);
+        let what = |o: &[(u64, Order)]| o.iter().map(|(_, o)| (o.kind as usize, o.stroke as usize, o.who)).collect::<Vec<_>>();
+        for key in [36, 38, 40, 45] {
+            assert_eq!(what(&take(16.0, key)), what(&take(16.0, key)));
+        }
+        // And no two bars alike.
+        let o = take(0.0, 40);
+        let bar = |n: u64| what(&o.iter().filter(|(t, _)| (*t + 1000) / (4 * BEAT) == n).copied().collect::<Vec<_>>());
+        assert!((1..7).all(|n| bar(n) != bar(n + 1)));
     }
 
     #[test]
@@ -880,7 +972,7 @@ mod tests {
         assert!(late.iter().any(|(t, o)| o.kind == Kind::FundoII && *t < 2000), "nobody on the one");
         let early = play(r, 7.94, 1.0, 128, true, &[(0.0, 36, true)]);
         let first = early.iter().find(|(_, o)| o.kind == Kind::FundoII).unwrap().0;
-        assert!((first as f64 - 0.06 * 24_000.0).abs() < 3.0, "{first}");
+        assert!((first as f64 - 0.06 * BEAT as f64).abs() < 3.0, "{first}");
     }
 
     #[test]
@@ -888,8 +980,8 @@ mod tests {
         let r = &RHYTHMS[1];
         let o = play(r, 0.0, 12.0, 128, false, &[(1.0, 36, true), (3.5, 36, false), (7.3, 48, true)]);
         let fundo: Vec<u64> = o.iter().filter(|(_, o)| o.kind == Kind::FundoII).map(|(t, _)| *t).collect();
-        assert_eq!(fundo[0], 24_000);
-        assert_eq!(fundo[2], (7.3 * 24_000.0) as u64, "{fundo:?}");
+        assert_eq!(fundo[0], BEAT);
+        assert_eq!(fundo[2], (7.3 * BEAT as f64) as u64, "{fundo:?}");
     }
 
     #[test]
@@ -907,7 +999,7 @@ mod tests {
             c.advance(128, r, &ALL_ON, &mut |o| out.push((block * 128 + u64::from(o.wait), o)));
         }
         // Seven beats and a bit since the key went down.
-        let mut alone = play(r, 0.0, 8.0, 128, false, &[(100.0 * 128.0 / 24_000.0, 36, true)]);
+        let mut alone = play(r, 0.0, 8.0, 128, false, &[(100.0 * 128.0 / BEAT as f64, 36, true)]);
         alone.retain(|(t, _)| *t < 1500 * 128);
         out.retain(|(t, _)| *t < 1500 * 128);
         assert_eq!(out.len(), alone.len());
@@ -916,56 +1008,146 @@ mod tests {
 
     #[test]
     fn the_end_is_the_end() {
-        let r = &RHYTHMS[0];
-        let o = play(r, 0.0, 24.0, 256, true, &[(0.0, 36, true), (5.0, 47, true)]);
-        let last = o.iter().map(|(t, _)| *t).max().unwrap();
-        assert_eq!(last, 8 * 24_000);
-        assert_eq!(o.iter().filter(|(t, _)| *t == last).count(), SECTIONS);
+        for r in &RHYTHMS {
+            let o = play(r, 0.0, 24.0, 256, true, &[(0.0, 36, true), (5.0, 47, true)]);
+            let last = o.iter().map(|(t, _)| *t).max().unwrap();
+            assert_eq!(last, 8 * BEAT);
+            assert_eq!(o.iter().filter(|(t, _)| *t == last).count(), SECTIONS);
+        }
     }
 
     #[test]
     fn a_key_on_the_line_belongs_to_the_bar_after_it() {
         let r = &RHYTHMS[0];
-        for early in [0.0, 1.0 / 24_000.0, 0.04, 0.2] {
+        for early in [0.0, 1.0 / BEAT as f64, 0.04, 0.2] {
             // The last bar is a whole one, and nobody stops before it.
             let o = play(r, 0.0, 24.0, 256, true, &[(0.0, 40, true), (16.0 - early, 47, true)]);
-            assert_eq!(o.iter().map(|(t, _)| *t).max().unwrap(), 20 * 24_000, "{early} beats early");
-            assert!(o.iter().filter(|(t, _)| (16 * 24_000..20 * 24_000).contains(t)).count() > 40);
-            // Auto: four bars, the last of them with a fill.
+            assert_eq!(o.iter().map(|(t, _)| *t).max().unwrap(), 20 * BEAT, "{early} beats early");
+            assert!(o.iter().filter(|(t, _)| (16 * BEAT..20 * BEAT).contains(t)).count() > 40);
+            // Auto: the turn is at the end of the fourth bar counted from there.
+            let turned = |bar: u64, o: &[(u64, Order)]| o.iter().filter(|(t, o)| o.kind == Kind::Repique && *t > (4 * bar + 3) * BEAT + 100 && *t < (4 * bar + 4) * BEAT - 1200).count();
             let o = play(r, 0.0, 40.0, 256, true, &[(4.0 - early, 39, true)]);
-            let buzz = |bar: u64| o.iter().filter(|(t, o)| o.kind == Kind::Caixa && o.stroke == Stroke::Buzz && *t / 96_000 == bar && *t % 96_000 > 71_000).count();
-            assert!(buzz(1) > 0 && buzz(3) > 0 && buzz(4) == 0 && buzz(5) > 0, "{early} beats early");
+            assert!(turned(4, &o) > turned(1, &o) && turned(1, &o) == turned(3, &o), "{early} beats early: {:?}", (1..6).map(|b| turned(b, &o)).collect::<Vec<_>>());
         }
     }
 
     #[test]
-    fn auto_changes_parts_and_fills_before_it_does() {
-        let r = &RHYTHMS[0];
-        let o = play(r, 0.0, 64.0, 256, true, &[(0.0, 39, true)]);
-        // The caixa of a fill never buzzes; that of the parts does, every bar.
-        let buzz = |bar: u64| o.iter().filter(|(t, o)| o.kind == Kind::Caixa && o.stroke == Stroke::Buzz && *t / 96_000 == bar && *t % 96_000 > 71_000).count();
-        assert!(buzz(0) > 0 && buzz(3) == 0 && buzz(4) > 0 && buzz(7) == 0);
+    fn auto_plays_every_kind_of_turn_and_repeats_none_too_soon() {
+        for r in &RHYTHMS {
+            let mut seen: Vec<(Option<Way>, *const Turn)> = Vec::new();
+            for bar in 0..64 {
+                if let Some(x) = Conductor::page(r, bar, 3, 1.0).1
+                    && (x.way != Some(Way::Break) || x.at + 1 == x.long)
+                {
+                    seen.push((x.way, x.turn));
+                }
+            }
+            for way in [Way::Short, Way::Half, Way::Whole, Way::Break] {
+                let of: Vec<_> = seen.iter().filter(|s| s.0 == Some(way)).map(|s| s.1).collect();
+                assert!(of.len() >= 2 && of.windows(2).all(|w| w[0] != w[1]), "{} {way:?}", r.name);
+            }
+        }
     }
 
     #[test]
-    fn a_break_is_silent_and_comes_back_in_time() {
+    fn a_turn_lands() {
+        // After any of them everybody is on the one, whoever was not there.
+        for r in &RHYTHMS {
+            for (note, bars) in [(43, 1u64), (45, 1), (42, 2), (37, 4), (46, 4)] {
+                let end = 4.0 * bars as f64;
+                let o = play(r, 0.0, end + 1.0, 256, true, &[(0.0, note, true), (end, note, false), (end, 36, true)]);
+                let there = o.iter().filter(|(t, _)| t.abs_diff(4 * bars * BEAT) <= 1).count();
+                assert_eq!(there, SECTIONS, "{} {note}", r.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_stop_is_silent_and_comes_back_in_time() {
         let r = &RHYTHMS[0];
-        let o = play(r, 0.0, 8.0, 256, true, &[(0.0, 40, true), (2.1, 42, true), (3.9, 42, false)]);
+        let o = play(r, 0.0, 8.0, 256, true, &[(0.0, 40, true), (2.1, 44, true), (3.9, 44, false)]);
         assert!(!o.iter().any(|(t, _)| (52_000..93_000).contains(t)));
-        assert!(o.iter().any(|(t, o)| o.kind == Kind::FundoII && *t == 96_000));
+        assert!(o.iter().any(|(t, o)| o.kind == Kind::FundoII && *t == 4 * BEAT));
     }
 
     #[test]
-    fn every_letter_is_a_blow() {
+    fn every_letter_is_a_blow_and_every_line_as_long_as_the_others() {
         for r in &RHYTHMS {
             for k in ALL {
                 for p in 0..3 {
-                    for s in 0..STEPS {
-                        let c = r.at(k, p, s);
+                    for t in 0..8 * TICKS {
+                        let c = r.at(k, p, t / TICKS, t % TICKS);
                         assert_eq!(blow(k, c).is_none(), c == b'.', "{} {k:?} {}", r.name, c as char);
                     }
                 }
             }
+        }
+        for (what, t) in turns() {
+            for (known, line) in [("Xx,rRlL.=", &t.high), ("Xx,rR.=", &t.caixa), ("SsOo+,lLb.=", &t.timbau), ("Xx,.=", &t.dobra), ("Xx,12.=", &t.fundos), (".", &t.irons)] {
+                assert!(line.letters().all(|c| known.as_bytes().contains(&c)), "{what}: {}", line.letters().map(char::from).collect::<String>());
+                assert!([0, t.beats()].contains(&line.beats()) || line.is_silent(), "{what}: {} beats of {}", line.beats(), t.beats());
+            }
+        }
+        for (who, kind) in [(0, Kind::Repique), (1, Kind::Timbau)] {
+            for l in &SAYS[who] {
+                assert!(l.beats() == 1 && l.letters().all(|c| c == b'.' || solo(kind, c).is_some()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_pad_waits_for_the_line_and_a_turn_ends_by_itself() {
+        let r = &RHYTHMS[0];
+        let mut c = Conductor::new(FS);
+        c.loose = 0.0;
+        // What is lit when each block begins, by name, and what was ordered.
+        let go = |c: &mut Conductor, beats: f64, touch: &[(f64, u8)]| {
+            let (mut out, mut t) = (Vec::new(), 0u64);
+            while t < (beats * BEAT as f64) as u64 {
+                c.next_stretch();
+                c.locate(Song::default(), Some(120.0), 100.0);
+                for &(b, note) in touch {
+                    let s = (b * BEAT as f64) as u64;
+                    if (t..t + 256).contains(&s) {
+                        c.advance((s - t) as u32, r, &ALL_ON, &mut |o| out.push((t + u64::from(o.wait), o)));
+                        if !c.lift_pad(note) {
+                            c.press(note, 1.0, true, r, &ALL_ON, &mut |o| out.push((t + u64::from(o.wait), o)));
+                        }
+                    }
+                }
+                c.advance(256, r, &ALL_ON, &mut |o| out.push((t + u64::from(o.wait), o)));
+                t += 256;
+            }
+            out
+        };
+        let names = |c: &Conductor| CUES.iter().enumerate().filter(|(i, _)| c.lit() & 1 << i != 0).map(|(_, x)| x.2).collect::<Vec<_>>();
+        // A, and Full in the middle of its first bar; a fill in the third.
+        let o = go(&mut c, 7.0, &[(0.0, 36), (2.3, 40)]);
+        assert_eq!(names(&c), ["Full"]);
+        let dobras = |bar: u64| o.iter().filter(|(t, o)| o.kind == Kind::Dobra && *t / (4 * BEAT) == bar).count();
+        assert_eq!(dobras(0), 3);
+        assert!(dobras(1) > 5);
+        go(&mut c, 2.0, &[(1.5, 43)]);
+        assert_eq!(names(&c), ["Full", "Fill 2"]);
+        go(&mut c, 4.0, &[]);
+        assert_eq!(names(&c), ["Full"]);
+        // Touched again it goes out, and with it everything.
+        assert!(c.lift_pad(40) && c.is_silent());
+        // A way in leads somewhere; taken back, nowhere.
+        c.stop();
+        go(&mut c, 2.0, &[(0.0, 37)]);
+        assert_eq!(names(&c), ["Intro", "Auto"]);
+        go(&mut c, 15.0, &[]);
+        assert_eq!(names(&c), ["Auto"]);
+        c.stop();
+        go(&mut c, 2.0, &[(0.0, 46), (1.0, 46)]);
+        assert!(c.is_silent());
+    }
+
+    #[test]
+    fn time_only_goes_forward() {
+        for k in -200..200 {
+            assert!(Conductor::onset(k) < Conductor::onset(k + 1));
         }
     }
 }

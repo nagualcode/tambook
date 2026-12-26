@@ -557,7 +557,7 @@ fn the_group_comes_in_where_the_host_is() {
             .run();
         r.output[0].iter().position(|x| x.abs() > 0.01).expect("a fundo") as f64 / 48_000.0
     };
-    let steps: Vec<usize> = (0..16).filter(|s| crate::dsp::roda::RHYTHMS[0].at(crate::dsp::design::Kind::FundoI, 1, *s) != b'.').collect();
+    let steps: Vec<usize> = (0..16).filter(|s| crate::dsp::roda::RHYTHMS[0].at(crate::dsp::design::Kind::FundoI, 1, *s / 4, *s % 4 * 12) != b'.').collect();
     for beats in [0.0, 0.6, 32.0, 33.7] {
         for meter in [(4, 4), (2, 4)] {
             let want = steps.iter().map(|s| (0.25 * *s as f64 - beats).rem_euclid(4.0) * 0.5).fold(9.0, f64::min);

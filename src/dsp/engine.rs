@@ -32,7 +32,7 @@ impl Default for Controls {
 }
 
 /// Blows the conductor can ask for at one time.
-const ORDERS: usize = 64;
+const ORDERS: usize = 256;
 
 /// Most samples of the bloco computed at a stretch.
 const PIECE: usize = 256;

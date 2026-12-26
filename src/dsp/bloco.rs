@@ -261,6 +261,12 @@ fn spread(kind: Kind) -> f32 {
     }
 }
 
+/// How much more of the one in front there is than of anybody else: enough to
+/// be heard over the rest. Bare hands need more of it than rods.
+fn front(kind: Kind) -> f32 {
+    if kind == Kind::Timbau { 2.6 } else { 1.7 }
+}
+
 /// How far from the beat one player lands, ms (standard deviation).
 fn loose(kind: Kind) -> f32 {
     match kind {
@@ -526,7 +532,7 @@ impl Section {
             s.mend.run(x, [self.keep, self.give]);
             self.swing[i] = (self.swing[i] * 0.985).max(s.drum.swing);
             s.drum.swing = 0.0;
-            let up = if i == LEAD { 1.7 * bal } else { bal };
+            let up = if i == LEAD { front(self.kind) * bal } else { bal };
             let mut gain = up * self.level;
             if from != self.level {
                 // On its way from one level to another.
