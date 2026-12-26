@@ -1,319 +1,51 @@
 name: release
 
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       publish:
-        description: "Create/update a GitHub release with the built artifacts"
         type: boolean
         default: false
       against:
-        description: "A tag or a commit to race against, on the same machine in the same minute"
         type: string
         default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  TRUCE_VERSION: "6.3.0"
 
 jobs:
-  version:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.v.outputs.version }}
+  sample:
+    name: Where the time goes on a Mac
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - id: v
-        shell: bash
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            version="${GITHUB_REF#refs/tags/v}"
-          else
-            version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)"
-          fi
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "Release version: ${version}"
-
-  build:
-    needs: version
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS (Apple Silicon)
-            os: macos-15
-            slug: macOS-arm64
-            formats: "--clap --vst3 --au2"
-            standalone_bin: tambook-standalone
-          - name: Windows (x86_64)
-            os: windows-2022
-            slug: Windows-x86_64
-            formats: "--clap --vst3"
-            standalone_bin: tambook-standalone.exe
-          - name: Linux (x86_64)
-            os: ubuntu-22.04
-            slug: Linux-x86_64
-            formats: "--clap --vst3"
-            standalone_bin: tambook-standalone
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            pkg-config \
-            libasound2-dev \
-            libjack-jackd2-dev \
-            libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
-            libxcb1-dev libxcb-icccm4-dev libxcb-dri2-0-dev libxcb-xfixes0-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev \
-            libgl1-mesa-dev libglu1-mesa-dev \
-            libfontconfig1-dev libfreetype6-dev \
-            libwayland-dev
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.slug }}
-
-      - name: Install cargo-truce
-        shell: bash
-        run: cargo install cargo-truce --version "${TRUCE_VERSION}"
-
-      - name: Run tests
-        shell: bash
-        run: cargo test --release --lib --no-default-features --features rt-paranoid --locked
-
-      - name: How fast (printed, not enforced)
-        shell: bash
+          key: lab
+      - name: Build with names
         env:
-          AGAINST: ${{ inputs.against }}
+          CARGO_PROFILE_RELEASE_DEBUG: "1"
+          CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: packed
+        run: cargo build --release --no-default-features --locked --bin tambook-render
+      - name: Sample
         run: |
-          cargo build --release --no-default-features --locked --bin tambook-render
-          racers=(target/release/tambook-render)
-          if [[ -n "$AGAINST" ]]; then
-            git fetch --depth 1 origin "$AGAINST"
-            git worktree add ../before FETCH_HEAD
-            (cd ../before && cargo build --release --no-default-features --locked --bin tambook-render --target-dir ../before/target)
-            racers+=(../before/target/release/tambook-render)
-          fi
-          race() { for r in "${racers[@]}"; do echo "$r"; "$r" "$@" block=64 runs=9; done; }
-          for preset in "Um de Cada" Ladeira Arrastão; do
-            echo "$preset"; race midi speed.wav grooves/Ladeira.mid "$preset"
-          done
-          for preset in Samba-Reggae "Marcha-Afro 2/4"; do
-            echo "$preset"; race roda speed.wav 0:40,16:36,24:47 "$preset"
-          done
-          rm speed.wav
-
-      - name: Draw the page (looked at, not enforced)
-        shell: bash
-        continue-on-error: true
-        run: cargo test --release --lib --no-default-features --locked screenshots -- --ignored
-
-      - name: Keep the drawings
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
+          mkdir -p out
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/mstange/samply/releases/latest/download/samply-installer.sh | sh || cargo install --locked samply
+          export PATH="$HOME/.cargo/bin:$PATH"
+          B=target/release/tambook-render
+          sysctl -n machdep.cpu.brand_string hw.ncpu
+          "$B" midi /tmp/a.wav grooves/Ladeira.mid Ladeira block=64 runs=9
+          samply record --save-only -r 4000 -o out/ladeira.json.gz -- "$B" midi /tmp/a.wav grooves/Ladeira.mid Ladeira block=64 runs=9
+          samply record --save-only -r 4000 -o out/samba.json.gz -- "$B" roda /tmp/b.wav 0:39,64:47 Samba-Reggae block=64 runs=9
+          samply record --save-only -r 4000 -o out/arrastao.json.gz -- "$B" midi /tmp/a.wav grooves/Ladeira.mid Arrastão block=64 runs=5
+          cp "$B" out/ && cp -R "$B.dSYM" out/ || true
+          ls -la out target/release | head -40
+      - uses: actions/upload-artifact@v4
         with:
-          name: page-${{ matrix.slug }}
-          path: docs/screenshot*.png
-
-      - name: Build plugin bundles
-        shell: bash
-        # Baseline x86-64: the engine picks AVX2 by itself when it is there.
-        run: cargo truce build ${{ matrix.formats }} --target-cpu baseline --verbose
-
-      - name: Give the bundles their version
-        if: runner.os == 'macOS'
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          # The framework calls every Audio Unit 1.0.0, and that is how 0.1.0
-          # went out. Hosts know what they have scanned by this number, and of
-          # two copies the system takes the higher: so it grows with ours, from
-          # there.
-          IFS=. read -r major minor patch <<< "$VERSION"
-          for b in component vst3 clap; do
-            plist="target/bundles/Tambook.$b/Contents/Info.plist"
-            plutil -replace CFBundleVersion -string "$VERSION" "$plist"
-            plutil -replace CFBundleShortVersionString -string "$VERSION" "$plist"
-          done
-          plutil -replace AudioComponents.0.version -integer $(( (major + 1) * 65536 + minor * 256 + patch )) target/bundles/Tambook.component/Contents/Info.plist
-          for b in component vst3 clap; do
-            codesign --force --sign - "target/bundles/Tambook.$b"
-            codesign --verify --strict "target/bundles/Tambook.$b"
-          done
-          plutil -p target/bundles/Tambook.component/Contents/Info.plist
-
-      - name: Validate the VST3
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p tools-dl && cd tools-dl
-          case "$RUNNER_OS" in
-            Linux)
-              curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
-              unzip -q pv.zip
-              sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers
-              xvfb-run -a -s "-screen 0 1400x1000x24" ./pluginval --strictness-level 10 --validate-in-process --timeout-ms 300000 --validate ../target/bundles/Tambook.vst3 ;;
-            macOS)
-              curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
-              unzip -q pv.zip
-              pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --timeout-ms 300000 --validate "$PWD/../target/bundles/Tambook.vst3" ;;
-            Windows)
-              curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip
-              7z x -y pv.zip > /dev/null
-              ./pluginval.exe --strictness-level 10 --validate-in-process --timeout-ms 300000 --validate "$(cygpath -w "$PWD/../target/bundles/Tambook.vst3")" ;;
-          esac
-
-      - name: Validate the CLAP
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p tools-dl/clap && cd tools-dl/clap
-          from=https://github.com/free-audio/clap-validator/releases/download/0.3.2/clap-validator-0.3.2
-          case "$RUNNER_OS" in
-            Linux) curl -sSL "$from-ubuntu-18.04.tar.gz" | tar xz ;;
-            macOS) curl -sSL "$from-macos-universal.tar.gz" | tar xz ;;
-            Windows) curl -sSL -o cv.zip "$from-windows.zip"; 7z x -y cv.zip > /dev/null ;;
-          esac
-          "$(find . -name 'clap-validator*' -type f | head -1)" validate ../../target/bundles/Tambook.clap
-
-      - name: Validate the Audio Unit
-        if: runner.os == 'macOS'
-        run: |
-          mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R target/bundles/Tambook.component ~/Library/Audio/Plug-Ins/Components/
-          killall -9 AudioComponentRegistrar 2>/dev/null || true
-          sleep 2
-          auval -strict -v aumu Tmbk JdSn
-
-      - name: Build standalone application
-        shell: bash
-        run: cargo build --release --locked --no-default-features --features standalone --bin tambook-standalone
-
-      - name: Stage release payload
-        shell: bash
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          SLUG: ${{ matrix.slug }}
-          STANDALONE_BIN: ${{ matrix.standalone_bin }}
-        run: |
-          set -euo pipefail
-          stage="dist/Tambook-${SLUG}-v${VERSION}"
-          rm -rf dist
-          mkdir -p "$stage"
-
-          shopt -s nullglob
-          found=0
-          for bundle in target/bundles/Tambook.vst3 target/bundles/Tambook.clap target/bundles/Tambook.component; do
-            if [ -e "$bundle" ]; then
-              cp -R "$bundle" "$stage/"
-              found=1
-            fi
-          done
-          if [ "$found" -eq 0 ]; then
-            echo "No plugin bundles found in target/bundles:" >&2
-            ls -la target/bundles >&2 || true
-            exit 1
-          fi
-
-          cp "target/release/${STANDALONE_BIN}" "$stage/${STANDALONE_BIN}"
-
-          cp -R grooves "$stage/Grooves"
-
-          # The pictures as committed, not as this machine drew them.
-          git checkout -- docs
-          cp README.md LICENSE "$stage/"
-          mkdir -p "$stage/docs"
-          cp docs/ACOUSTICS.md docs/RESEARCH.md docs/screenshot*.png "$stage/docs/"
-          cp assets/font/*-OFL.txt "$stage/docs/"
-          if [ "${RUNNER_OS}" = "macOS" ]; then
-            cp install.sh uninstall.sh "$stage/"
-            chmod +x "$stage/install.sh" "$stage/uninstall.sh"
-          fi
-
-          echo "stage=$stage" >> "$GITHUB_ENV"
-          echo "--- staged contents ---"
-          find "$stage" -maxdepth 1
-
-      - name: Archive (macOS)
-        if: runner.os == 'macOS'
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          SLUG: ${{ matrix.slug }}
-        run: |
-          set -euo pipefail
-          # ditto preserves bundle structure, symlinks and extended attributes
-          ditto -c -k --sequesterRsrc --keepParent \
-            "dist/Tambook-${SLUG}-v${VERSION}" \
-            "dist/Tambook-${SLUG}-v${VERSION}.zip"
-
-      - name: Archive (Linux)
-        if: runner.os == 'Linux'
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          SLUG: ${{ matrix.slug }}
-        run: |
-          set -euo pipefail
-          tar -czf "dist/Tambook-${SLUG}-v${VERSION}.tar.gz" \
-            -C dist "Tambook-${SLUG}-v${VERSION}"
-
-      - name: Archive (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          SLUG: ${{ matrix.slug }}
-        run: |
-          $name = "Tambook-$env:SLUG-v$env:VERSION"
-          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip" -Force
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Tambook-${{ matrix.slug }}
-          path: |
-            dist/*.zip
-            dist/*.tar.gz
-          if-no-files-found: error
-
-  release:
-    needs: [version, build]
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-          merge-multiple: true
-
-      - name: List artifacts
-        run: ls -la artifacts
-
-      - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.version.outputs.version }}
-          name: Tambook v${{ needs.version.outputs.version }}
-          draft: false
-          generate_release_notes: true
-          files: |
-            artifacts/*.zip
-            artifacts/*.tar.gz
+          name: sample
+          path: out
