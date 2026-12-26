@@ -2,12 +2,13 @@
 //! old houses, a square, a covered court.
 //!
 //! What reaches the microphones comes in three stretches. First a few
-//! reflections that can be told apart, each from its own side and blurred by
-//! the plaster it came off. Then a swell: the tail does not start with a
+//! reflections, each from its own side, blurred by the plaster it came off
+//! and never twice from quite the same spot: with a drum that strikes the
+//! same note all night, one that stands still is a colour. Then a swell: the tail does not start with a
 //! blow, it arrives after it, through several reads of the same line. Then
 //! the tail itself, sixteen lines feeding one another.
 //!
-//! Nothing in the tail stands still. The lines are mixed by a matrix that
+//! Nothing in the tail stands still either. The lines are mixed by a matrix that
 //! keeps turning, a little and at random, and that loses nothing however it
 //! turns; some of what is heard is read from places on the lines that fade
 //! out, move and fade back. No mode lasts long enough to be heard as a
@@ -73,30 +74,33 @@ fn shape(p: Place) -> Shape {
             bass: 0.32,
             tail_hz: 9000.0,
         },
-        // Façades six metres either side: the clap goes back and forth.
+        // Façades six metres either side: the clap goes back and forth, a
+        // little less of it every time.
         Place::Street => Shape {
-            early: [(7.6, 0.50, 0.9), (14.9, 0.44, -0.9), (22.8, 0.40, 0.95), (31.2, 0.35, -0.95), (38.5, 0.30, 0.8), (46.7, 0.27, -0.8), (57.3, 0.22, 0.6), (66.1, 0.19, -0.6), (79.4, 0.15, 0.4), (93.8, 0.12, -0.4)],
+            early: [(7.6, 0.50, 0.9), (14.9, 0.44, -0.9), (22.8, 0.39, 0.95), (31.2, 0.32, -0.95), (38.5, 0.26, 0.8), (46.7, 0.20, -0.8), (54.1, 0.15, 0.6), (62.6, 0.11, -0.6), (71.3, 0.08, 0.4), (81.0, 0.06, -0.4)],
             early_hz: [6500.0, 4200.0],
             early_gain: 0.55,
-            size: 1.0,
-            t60: [0.95, 1.15, 0.62],
-            late: 0.31,
-            before: 14.0,
-            spread: 38.0,
-            swell: [0.45, 0.80, 1.0, 0.80, 0.50],
+            size: 0.90,
+            t60: [0.85, 0.90, 0.52],
+            late: 0.28,
+            before: 9.0,
+            spread: 32.0,
+            swell: [0.65, 1.0, 0.90, 0.60, 0.35],
             bass: 0.25,
             tail_hz: 7000.0,
         },
+        // Wide enough for nothing to come back in one piece: a wall forty
+        // metres off is an echo, and nobody asked for one.
         Place::Square => Shape {
-            early: [(5.9, 0.38, 0.0), (41.0, 0.18, -0.9), (52.7, 0.17, 0.9), (83.1, 0.24, -0.4), (97.6, 0.22, 0.5), (118.3, 0.18, -0.9), (134.9, 0.15, 0.9), (158.0, 0.12, -0.3), (177.7, 0.10, 0.4), (201.0, 0.08, 0.0)],
+            early: [(5.9, 0.38, 0.0), (15.3, 0.25, -0.9), (22.1, 0.23, 0.9), (30.7, 0.21, -0.5), (38.9, 0.18, 0.6), (47.3, 0.15, -0.9), (56.8, 0.12, 0.9), (66.1, 0.09, -0.3), (77.0, 0.07, 0.4), (89.5, 0.05, 0.0)],
             early_hz: [5200.0, 3400.0],
             early_gain: 0.55,
-            size: 1.5,
-            t60: [1.45, 1.9, 0.85],
-            late: 0.24,
-            before: 38.0,
-            spread: 85.0,
-            swell: [0.30, 0.60, 0.90, 1.0, 0.75],
+            size: 1.15,
+            t60: [1.05, 1.20, 0.62],
+            late: 0.25,
+            before: 12.0,
+            spread: 55.0,
+            swell: [0.60, 1.0, 0.95, 0.70, 0.40],
             bass: 0.30,
             tail_hz: 5500.0,
         },
@@ -104,12 +108,12 @@ fn shape(p: Place) -> Shape {
             early: [(6.3, 0.44, 0.2), (13.8, 0.38, -0.8), (18.9, 0.37, 0.85), (26.4, 0.33, -0.5), (33.7, 0.31, 0.55), (41.9, 0.28, -0.95), (49.6, 0.26, 0.95), (61.2, 0.22, -0.2), (72.8, 0.19, 0.3), (88.1, 0.16, 0.0)],
             early_hz: [8000.0, 5500.0],
             early_gain: 0.55,
-            size: 1.25,
-            t60: [2.3, 2.1, 1.15],
-            late: 0.40,
-            before: 12.0,
-            spread: 60.0,
-            swell: [0.40, 0.75, 1.0, 0.85, 0.55],
+            size: 1.0,
+            t60: [1.55, 1.50, 0.90],
+            late: 0.32,
+            before: 9.0,
+            spread: 40.0,
+            swell: [0.60, 1.0, 0.95, 0.65, 0.35],
             bass: 0.32,
             tail_hz: 8000.0,
         },
@@ -123,15 +127,18 @@ const TURN: [f32; LINES] = [7.31, 5.17, 6.43, 4.27, 7.93, 5.81, 3.89, 6.97, 4.73
 const TURN_G: f32 = 0.55;
 /// The largest place, and the longest anything has to be remembered there,
 /// ms: what comes in, for its reflections; the swell.
-const LARGEST: f32 = 1.5;
-const INPUT: f32 = 203.0;
-const SWELLS: f32 = 125.0;
+const LARGEST: f32 = 1.15;
+const INPUT: f32 = 97.0;
+const SWELLS: f32 = 70.0;
 /// Diffusers before the swell, ms; the right ones are a little longer.
 const DIFF: [f32; 4] = [4.77, 3.59, 12.73, 9.31];
 const DIFF_G: f32 = 0.62;
 /// The plaster.
 const ROUGH: [f32; 2] = [1.13, 2.39];
 const ROUGH_G: f32 = 0.42;
+/// How far a reflection wanders from its place: ms, and a share of how long
+/// ago it is.
+const WANDER: [f32; 2] = [0.4, 0.06];
 /// Places on the lines that are listened to and move.
 const EARS: usize = 8;
 
@@ -217,10 +224,44 @@ struct Ear {
     step: [f32; 2],
 }
 
+/// One reflection, read in two spots that take turns: while one is silent it
+/// moves, their power together stays what it is, and nothing is stretched.
+#[derive(Clone, Copy)]
 struct Early {
     /// Left and right: how long ago, and how much of each side's input.
     ago: [usize; 2],
     gain: [[f32; 2]; 2],
+    /// The spots, and how far round they are: strokes of the clock, and how
+    /// many of them it takes from one to the other.
+    pos: [[usize; 2]; 2],
+    way: u32,
+    half: u32,
+    /// How much of each at the last stroke of the clock, and what a sample
+    /// adds to it.
+    fade: [f32; 2],
+    step: [f32; 2],
+}
+
+impl Early {
+    /// To begin with spot 0 is all there is, half way round spot 1.
+    fn share(&self) -> [f32; 2] {
+        match self.way {
+            0 => [1.0, 0.0],
+            w if w == self.half => [0.0, 1.0],
+            w => {
+                let (s, c) = (w as f32 / self.half as f32 * FRAC_PI_2).sin_cos();
+                [c.abs(), s.abs()]
+            }
+        }
+    }
+
+    /// Everybody in his own place, each at another point of his round.
+    fn settle(&mut self, i: usize) {
+        self.pos = [self.ago; 2];
+        self.way = (0.74 * i as f32 * self.half as f32) as u32 % (2 * self.half);
+        self.fade = self.share();
+        self.step = [0.0; 2];
+    }
 }
 
 /// The sixteen lines, with what they lose on the way.
@@ -297,7 +338,7 @@ impl Space {
             place: Place::Street,
             at: 0,
             input: [0, 1].map(|_| Track::new(ms(INPUT))),
-            early: std::array::from_fn(|_| Early { ago: [RUN; 2], gain: [[0.0; 2]; 2] }),
+            early: [Early { ago: [RUN; 2], gain: [[0.0; 2]; 2], pos: [[RUN; 2]; 2], way: 0, half: 1, fade: [1.0, 0.0], step: [0.0; 2] }; EARLY],
             early_low: [[0.0; 2]; 2],
             early_k: [1.0; 2],
             early_gain: 0.0,
@@ -343,7 +384,7 @@ impl Space {
         let s = shape(p);
         let fs = self.fs;
         let ms = |t: f32| (t * 0.001 * fs) as usize;
-        for (e, (t, g, bearing)) in self.early.iter_mut().zip(s.early) {
+        for (i, (e, (t, g, bearing))) in self.early.iter_mut().zip(s.early).enumerate() {
             // Two cardioids turned outwards, a hand's width apart: the side
             // it comes from hears it a little sooner and a little more. By
             // then it has mostly met the drums of that side.
@@ -354,6 +395,9 @@ impl Space {
                 e.ago[m] = ms(t + 0.32 * (1.0 - side * bearing)).clamp(RUN, self.input[0].far());
                 e.gain[m] = [hear * (1.0 - from) * 2.0, hear * from * 2.0].map(|x| x * 0.71);
             }
+            // Eight changes a second, no two reflections in step.
+            e.half = (0.12 * (1.0 + 0.09 * i as f32) * fs / RUN as f32) as u32;
+            e.settle(i);
         }
         self.early_k = s.early_hz.map(|hz| pole(hz, fs));
         self.early_gain = s.early_gain;
@@ -414,6 +458,7 @@ impl Space {
         // The same place every time the music starts again.
         self.at = 0;
         self.rng = Rng::new(0x7A3B);
+        self.early.iter_mut().enumerate().for_each(|(i, e)| e.settle(i));
         for (e, ear) in self.ears.iter_mut().enumerate() {
             ear.pos = ear.home;
             ear.moving = e & 1;
@@ -435,6 +480,21 @@ impl Space {
     /// after getting it to the end of the last.
     fn stir(&mut self) {
         let gone = std::mem::take(&mut self.since) as f32;
+        let far = self.input[0].far() as f32;
+        for e in &mut self.early {
+            // Whichever spot is silent now, moves: the farther it comes from,
+            // the wider the wall.
+            if e.way.is_multiple_of(e.half) {
+                let hop = (WANDER[0] * 0.001 * self.fs + WANDER[1] * e.ago[0] as f32) * self.rng.bipolar();
+                e.pos[usize::from(e.way == 0)] = e.ago.map(|a| (a as f32 + hop).clamp(RUN as f32, far) as usize);
+            }
+            e.way = (e.way + 1) % (2 * e.half);
+            let to = e.share();
+            for m in 0..2 {
+                e.fade[m] += e.step[m] * gone;
+                e.step[m] = (to[m] - e.fade[m]) / RUN as f32;
+            }
+        }
         for ear in &mut self.ears {
             for (gain, step) in ear.gain.iter_mut().zip(ear.step) {
                 *gain = (*gain + step * gone).clamp(0.0, 1.0);
@@ -529,10 +589,15 @@ fn stretch_impl<const FMA: bool>(s: &mut Space, l: &mut [f32], r: &mut [f32], am
     // -- The first reflections, near ones and far ones.
     let mut some = [[[0.0f32; RUN]; 2]; 2];
     for (i, e) in s.early.iter().enumerate() {
-        for m in 0..2 {
-            let to = &mut some[i / (EARLY / 2)][m];
-            for (from, g) in s.input.iter().zip(e.gain[m]) {
-                add::<FMA>(to, from.read(at, e.ago[m]), g);
+        for spot in 0..2 {
+            let share: Run = std::array::from_fn(|k| e.fade[spot] + e.step[spot] * (since + k + 1) as f32);
+            for m in 0..2 {
+                let to = &mut some[i / (EARLY / 2)][m];
+                let [a, b] = [0, 1].map(|side| s.input[side].read(at, e.pos[spot][m]));
+                let [ga, gb] = e.gain[m];
+                for k in 0..RUN {
+                    to[k] = mad::<FMA>(share[k], mad::<FMA>(ga, a[k], gb * b[k]), to[k]);
+                }
             }
         }
     }
