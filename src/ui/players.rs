@@ -272,7 +272,7 @@ const BODIES: [Body; SECTIONS] = [
     Body {
         head: b((66.0, 50.0), &[Quad((72.0, 28.0), (98.0, 19.0))], &[1.0, 5.6, 7.2, 3.8, 0.8]),
         frame: &[b((56.0, 62.0), &[Cubic((72.0, 96.0), (94.0, 122.0), (117.0, 173.0))], &[1.2, 5.6, 7.4, 4.6, 0.8]), b((106.0, 61.0), &[Cubic((94.0, 98.0), (66.0, 126.0), (43.0, 173.0))], &[1.0, 3.6, 5.0, 3.8, 0.8])],
-        arms: [b((66.0, 78.0), &[Quad((42.0, 66.0), (21.0, 78.0))], &[3.8, 3.4, 2.2, 0.9]), b((98.0, 78.0), &[Quad((124.0, 80.0), (139.0, 104.0))], &[3.8, 3.4, 2.2, 0.9])],
+        arms: [b((66.0, 78.0), &[Quad((42.0, 66.0), (21.0, 78.0))], &[3.8, 3.4, 2.2, 0.9]), b((100.5, 77.5), &[Quad((124.0, 80.0), (139.0, 104.0))], &[3.6, 3.4, 2.2, 0.9])],
         neck: (80.0, 78.0),
         holds: Holds::Mallet(5.0),
     },
@@ -421,9 +421,10 @@ pub(super) fn player(p: &Pen, s: usize, pose: Pose, pg: &Page, out: bool) {
     }
     instrument(&body.scaled(beat, beat, (80.0, 112.0)), s, pose.bells, skin, ink);
     let mut mesh = Mesh::default();
+    // The spine sways, the feet stay. The dobra is spine all over.
+    let spine = if s == 2 { 2 } else { 1 };
     for (i, f) in strokes[3..].iter().enumerate() {
-        // The spine sways, the feet stay.
-        if i == 0 { &body } else { p }.ink(f, 1.0, ink, &mut mesh);
+        if i < spine { &body } else { p }.ink(f, 1.0, ink, &mut mesh);
     }
     let far = if s < 2 { 26.0 } else { 22.0 };
     let turn = if pose.hand > 0.0 { [e * far, e * 8.0] } else { [-e * 8.0, -e * far] };
