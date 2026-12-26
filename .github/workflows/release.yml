@@ -10,6 +10,10 @@ on:
         description: "Create/update a GitHub release with the built artifacts"
         type: boolean
         default: false
+      against:
+        description: "A tag or a commit to race against, on the same machine in the same minute"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -97,13 +101,23 @@ jobs:
 
       - name: How fast (printed, not enforced)
         shell: bash
+        env:
+          AGAINST: ${{ inputs.against }}
         run: |
           cargo build --release --no-default-features --locked --bin tambook-render
+          racers=(target/release/tambook-render)
+          if [[ -n "$AGAINST" ]]; then
+            git fetch --depth 1 origin "$AGAINST"
+            git worktree add ../before FETCH_HEAD
+            (cd ../before && cargo build --release --no-default-features --locked --bin tambook-render --target-dir ../before/target)
+            racers+=(../before/target/release/tambook-render)
+          fi
+          race() { for r in "${racers[@]}"; do echo "$r"; "$r" "$@" block=64 runs=9; done; }
           for preset in "Um de Cada" Ladeira Arrastão; do
-            echo "$preset"; target/release/tambook-render midi speed.wav grooves/Ladeira.mid "$preset" block=64 runs=9
+            echo "$preset"; race midi speed.wav grooves/Ladeira.mid "$preset"
           done
           for preset in Samba-Reggae "Marcha-Afro 2/4"; do
-            echo "$preset"; target/release/tambook-render roda speed.wav 0:40,16:36,24:47 "$preset" block=64 runs=9
+            echo "$preset"; race roda speed.wav 0:40,16:36,24:47 "$preset"
           done
           rm speed.wav
 
