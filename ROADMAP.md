@@ -39,8 +39,8 @@
   studio. The surdos, the repique and above all the timbau were learned again from
   218 lone blows found in them, and the low drums are tuned as theirs were. The
   places answer without an echo, and their first reflections no longer stand still.
-  A quieter page: one field, one ink, one colour, words and rings. A sixth less
-  processor. **F#1 is now a break that is played; silence is on G#1.** Samba-Reggae
+  A quieter page: one field, one ink, one colour, words and rings. A tenth less
+  processor on a Mac, up to a sixth elsewhere. **F#1 is now a break that is played; silence is on G#1.** Samba-Reggae
   and Pixote walk slower, and presets sound drier and rounder than they did.
   Also: Ring of the caixa can be turned while it sounds (its wires used to be flung
   off the head at up to 28 dB above the stroke), and drums no longer tick when they

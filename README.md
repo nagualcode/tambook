@@ -200,7 +200,7 @@ The sixteenths are not even: the last three of each beat come a little early, th
 
 **Where do the fills come from?** From listening to people who play them. The words are the street's; the sentences are ours. Nobody's arrangement is in here.
 
-**It is using a lot of processor.** You have hired ninety drummers. Thirty-five of them take about a twentieth of one core; one of each, about a hundredth. Send somebody home.
+**It is using a lot of processor.** You have hired ninety drummers. Thirty-five of them take less than a twentieth of one core; one of each, about a hundredth. Send somebody home.
 
 **Can I have each section on its own output?** Not yet. It is on the [roadmap](ROADMAP.md). For now, one instance per section works, and the players do not mind.
 

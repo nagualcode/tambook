@@ -419,22 +419,24 @@ the same music, both versions on the same server on the same day [MEASURED]:
 | Marcha-Afro 2/4, playing by itself | 42 | 5.7 | 5.0 | 14% → 14% |
 | Ijexá, playing by itself | 24 | 2.2 | 2.0 | 6% → 6% |
 
-The groups play more notes than they did. The same notes cost them a sixth less.
+The groups play more notes than they did, and cost less all the same.
 
-And on the machines that build the releases, the first three playing
-`grooves/Ladeira.mid`; in brackets, the worst block [MEASURED]:
+And on the machines that build the releases, 0.2.0 and now, one right after the
+other, the first three presets playing `grooves/Ladeira.mid`; in brackets, the
+worst block [MEASURED]:
 
 | Preset | Linux | Windows | Mac (M1) |
 |---|---|---|---|
-| Um de Cada | 1.0 (8%) | 0.8 (7%) | 1.4 (11%) |
-| Ladeira | 3.1 (11%) | 2.6 (10%) | 4.5 (17%) |
-| Arrastão | 7.4 (23%) | 5.8 (18%) | 10.3 (31%) |
-| Samba-Reggae | 3.5 (8%) | 3.0 (7%) | 5.0 (12%) |
-| Marcha-Afro 2/4 | 4.8 (12%) | 3.9 (10%) | 6.7 (16%) |
+| Um de Cada | 1.1 → 1.1 (9%) | 0.8 → 0.8 (6%) | 1.4 → 1.3 (11%) |
+| Ladeira | 3.3 → 3.3 (12%) | 2.6 → 2.4 (9%) | 4.6 → 4.2 (16%) |
+| Arrastão | 7.5 → 7.1 (23%) | 6.0 → 5.3 (18%) | 10.3 → 9.3 (30%) |
+| Samba-Reggae | 4.1 → 3.8 (10%) | 3.2 → 2.9 (8%) | 5.7 → 5.1 (13%) |
+| Marcha-Afro 2/4 | 5.6 → 5.5 (14%) | 4.4 → 4.1 (10%) | 7.8 → 7.2 (18%) |
 
-All three are virtual, with noisy neighbours: on another visit the Windows one
-took 4.1% for Ladeira instead of 2.6. Read the columns as the least a machine
-like that will do. Version 0.1.0 took 9% on the Mac for Ladeira, in blocks of 256.
+All three are virtual, with noisy neighbours: on the visit before, the Windows one
+took 3.2% for Ladeira instead of 2.4. Read the columns as the least a machine like
+that will do, and the arrows as what changed. Anybody can run the race: the build
+takes a version to run against.
 
 Memory: 1.8 MB for each engine (2.0 in 0.2.0). Solving every drum when the
 plug-in is first loaded: 70 ms on two cores (150 before). A frame of the
@@ -477,6 +479,7 @@ Then, for 0.3.0, on the sound of 0.3.0:
 | The voices nobody is touching step over one, two or four samples at a time: each of four trains minds its own, and an exact recurrence of order two carries it | −124 to −127 dB |
 | The memory of the place cut to what its shapes can reach | bit for bit |
 | The wires' push on the head added where it is needed instead of passed through a list | bit for bit |
+| The place worked out eight numbers at a time by hand; on ARM the compiler had left most of it one by one | bit for bit |
 
 ## 14. Tried and dropped
 
