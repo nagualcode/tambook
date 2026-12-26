@@ -54,6 +54,8 @@ pub trait Lanes: Copy {
     fn sum(self) -> f32;
     /// All eight of each of eight, together.
     fn sums(of: [Self; LANES]) -> Self;
+    /// Rows for columns.
+    fn turned(of: [Self; LANES]) -> [Self; LANES];
 
     #[inline(always)]
     fn none() -> Self {
@@ -137,6 +139,31 @@ mod x86 {
                 Self(_mm256_add_ps(_mm256_permute2f128_ps::<0x20>(a, e), _mm256_permute2f128_ps::<0x31>(a, e)))
             }
         }
+        #[inline(always)]
+        fn turned(of: [Self; LANES]) -> [Self; LANES] {
+            unsafe {
+                let [Self(a), Self(b), Self(c), Self(d), Self(e), Self(f), Self(g), Self(h)] = of;
+                // Pairs, fours, halves.
+                let (ab, ab2) = (_mm256_unpacklo_ps(a, b), _mm256_unpackhi_ps(a, b));
+                let (cd, cd2) = (_mm256_unpacklo_ps(c, d), _mm256_unpackhi_ps(c, d));
+                let (ef, ef2) = (_mm256_unpacklo_ps(e, f), _mm256_unpackhi_ps(e, f));
+                let (gh, gh2) = (_mm256_unpacklo_ps(g, h), _mm256_unpackhi_ps(g, h));
+                let (a, b) = (_mm256_shuffle_ps::<0x44>(ab, cd), _mm256_shuffle_ps::<0xee>(ab, cd));
+                let (c, d) = (_mm256_shuffle_ps::<0x44>(ab2, cd2), _mm256_shuffle_ps::<0xee>(ab2, cd2));
+                let (e, f) = (_mm256_shuffle_ps::<0x44>(ef, gh), _mm256_shuffle_ps::<0xee>(ef, gh));
+                let (g, h) = (_mm256_shuffle_ps::<0x44>(ef2, gh2), _mm256_shuffle_ps::<0xee>(ef2, gh2));
+                [
+                    Self(_mm256_permute2f128_ps::<0x20>(a, e)),
+                    Self(_mm256_permute2f128_ps::<0x20>(b, f)),
+                    Self(_mm256_permute2f128_ps::<0x20>(c, g)),
+                    Self(_mm256_permute2f128_ps::<0x20>(d, h)),
+                    Self(_mm256_permute2f128_ps::<0x31>(a, e)),
+                    Self(_mm256_permute2f128_ps::<0x31>(b, f)),
+                    Self(_mm256_permute2f128_ps::<0x31>(c, g)),
+                    Self(_mm256_permute2f128_ps::<0x31>(d, h)),
+                ]
+            }
+        }
     }
 
     /// Two registers of four, on any x86-64.
@@ -206,6 +233,22 @@ mod x86 {
                 Self(four([a, b, c, d]), four([e, f, g, h]))
             }
         }
+        #[inline(always)]
+        fn turned(of: [Self; LANES]) -> [Self; LANES] {
+            #[inline(always)]
+            unsafe fn four(mut a: __m128, mut b: __m128, mut c: __m128, mut d: __m128) -> [__m128; 4] {
+                unsafe { _MM_TRANSPOSE4_PS(&mut a, &mut b, &mut c, &mut d) };
+                [a, b, c, d]
+            }
+            unsafe {
+                let [a, b, c, d, e, f, g, h] = of;
+                let [p0, p1, p2, p3] = four(a.0, b.0, c.0, d.0);
+                let [q0, q1, q2, q3] = four(e.0, f.0, g.0, h.0);
+                let [r0, r1, r2, r3] = four(a.1, b.1, c.1, d.1);
+                let [s0, s1, s2, s3] = four(e.1, f.1, g.1, h.1);
+                [Self(p0, q0), Self(p1, q1), Self(p2, q2), Self(p3, q3), Self(r0, s0), Self(r1, s1), Self(r2, s2), Self(r3, s3)]
+            }
+        }
     }
 }
 
@@ -272,6 +315,26 @@ mod arm {
                 Self(vpaddq_f32(vpaddq_f32(a, b), vpaddq_f32(c, d)), vpaddq_f32(vpaddq_f32(e, f), vpaddq_f32(g, h)))
             }
         }
+        #[inline(always)]
+        fn turned(of: [Self; LANES]) -> [Self; LANES] {
+            #[inline(always)]
+            unsafe fn four(a: float32x4_t, b: float32x4_t, c: float32x4_t, d: float32x4_t) -> [float32x4_t; 4] {
+                unsafe {
+                    let two = |x| vreinterpretq_f64_f32(x);
+                    let (p, q) = (two(vtrn1q_f32(a, b)), two(vtrn2q_f32(a, b)));
+                    let (r, s) = (two(vtrn1q_f32(c, d)), two(vtrn2q_f32(c, d)));
+                    [vreinterpretq_f32_f64(vzip1q_f64(p, r)), vreinterpretq_f32_f64(vzip1q_f64(q, s)), vreinterpretq_f32_f64(vzip2q_f64(p, r)), vreinterpretq_f32_f64(vzip2q_f64(q, s))]
+                }
+            }
+            unsafe {
+                let [a, b, c, d, e, f, g, h] = of;
+                let [p0, p1, p2, p3] = four(a.0, b.0, c.0, d.0);
+                let [q0, q1, q2, q3] = four(e.0, f.0, g.0, h.0);
+                let [r0, r1, r2, r3] = four(a.1, b.1, c.1, d.1);
+                let [s0, s1, s2, s3] = four(e.1, f.1, g.1, h.1);
+                [Self(p0, q0), Self(p1, q1), Self(p2, q2), Self(p3, q3), Self(r0, s0), Self(r1, s1), Self(r2, s2), Self(r3, s3)]
+            }
+        }
     }
 }
 
@@ -326,6 +389,10 @@ impl Lanes for Plain {
     fn sums(of: [Self; LANES]) -> Self {
         Self(of.map(Self::sum))
     }
+    #[inline(always)]
+    fn turned(of: [Self; LANES]) -> [Self; LANES] {
+        std::array::from_fn(|i| Self(std::array::from_fn(|j| of[j].0[i])))
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -379,6 +446,15 @@ mod tests {
             out.extend(t);
         }
         out.push(x.sum());
+        let mut rows = [L::none(); LANES];
+        for (i, r) in rows.iter_mut().enumerate() {
+            *r = x.plus(L::all(10.0 * i as f32));
+        }
+        for r in L::turned(rows) {
+            let mut t = [9.0; LANES];
+            r.put(&mut t);
+            out.extend(t);
+        }
         out
     }
 
@@ -386,6 +462,7 @@ mod tests {
     fn eight_are_eight_everywhere() {
         let want = check::<Plain>();
         assert_eq!(want[48..56], [0.0, 13.25, 26.5, 39.75, 53.0, 66.25, 79.5, 92.75]);
+        assert_eq!(want[65..73], [0.5, 10.5, 20.5, 30.5, 40.5, 50.5, 60.5, 70.5]);
         assert_eq!(check::<Base>(), want);
         #[cfg(target_arch = "x86_64")]
         if Simd::detect() == Simd::Avx2 {

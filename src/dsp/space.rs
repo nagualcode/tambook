@@ -19,7 +19,7 @@
 
 use super::bank::RUN;
 use super::rng::Rng;
-use super::simd::{Simd, mad};
+use super::simd::{LANES, Lanes, Simd};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -196,14 +196,17 @@ impl AllPass {
     }
 
     #[inline(always)]
-    fn run<const FMA: bool>(&mut self, at: usize, x: &mut [f32; RUN], n: usize, g: f32) {
-        let d = *self.past.read(at, self.len);
-        let mut v = [0.0f32; RUN];
-        for k in 0..RUN {
-            v[k] = mad::<FMA>(-g, d[k], x[k]);
-            x[k] = mad::<FMA>(g, v[k], d[k]);
+    fn run<L: Lanes>(&mut self, at: usize, x: &mut Run, n: usize, g: f32) {
+        let d = self.past.read(at, self.len);
+        let mut to = [0.0f32; RUN];
+        let (minus, plus) = (L::all(-g), L::all(g));
+        for e in 0..EIGHTS {
+            let d = L::at(d, e);
+            let v = minus.mad(d, L::at(x, e));
+            v.put_at(&mut to, e);
+            plus.mad(v, d).put_at(x, e);
         }
-        self.past.write(at, &v[..n]);
+        self.past.write(at, &to[..n]);
     }
 }
 
@@ -569,19 +572,57 @@ impl Space {
 }
 
 type Run = [f32; RUN];
+/// Registers of eight to a run.
+const EIGHTS: usize = RUN / LANES;
+/// One, two, three …: how far on each sample is.
+const STEPS: Run = {
+    let mut t = [0.0; RUN];
+    let mut k = 0;
+    while k < RUN {
+        t[k] = (k + 1) as f32;
+        k += 1;
+    }
+    t
+};
 
 #[inline(always)]
-fn add<const FMA: bool>(to: &mut Run, x: &Run, g: f32) {
-    for k in 0..RUN {
-        to[k] = mad::<FMA>(g, x[k], to[k]);
+fn add<L: Lanes>(to: &mut Run, x: &Run, g: f32) {
+    let g = L::all(g);
+    for e in 0..EIGHTS {
+        g.mad(L::at(x, e), L::at(to, e)).put_at(to, e);
+    }
+}
+
+/// Everybody hears everybody, equally: sums and differences of pairs, two
+/// strides at a time so that everything is fetched twice and not four times.
+#[inline(always)]
+fn mingle<L: Lanes>(x: &mut [Run; LINES]) {
+    for one in [1, 4] {
+        for i in 0..LINES {
+            if i & (3 * one) != 0 {
+                continue;
+            }
+            let [i, j, k, l] = [i, i + one, i + 2 * one, i + 3 * one];
+            for e in 0..EIGHTS {
+                let (a, b, c, d) = (L::at(&x[i], e), L::at(&x[j], e), L::at(&x[k], e), L::at(&x[l], e));
+                let (a, b, c, d) = (a.plus(b), a.minus(b), c.plus(d), c.minus(d));
+                a.plus(c).put_at(&mut x[i], e);
+                b.plus(d).put_at(&mut x[j], e);
+                a.minus(c).put_at(&mut x[k], e);
+                b.minus(d).put_at(&mut x[l], e);
+            }
+        }
     }
 }
 
 #[inline(always)]
-fn stretch_impl<const FMA: bool>(s: &mut Space, l: &mut [f32], r: &mut [f32], amount: f32) -> f32 {
+fn stretch_impl<L: Lanes>(s: &mut Space, l: &mut [f32], r: &mut [f32], amount: f32) -> f32 {
     let n = l.len().min(r.len()).min(RUN);
     let at = s.at;
-    let since = s.since;
+    let mut t = [L::none(); EIGHTS];
+    for (e, t) in t.iter_mut().enumerate() {
+        *t = L::at(&STEPS, e).plus(L::all(s.since as f32));
+    }
     s.since += n;
     s.input[0].write(at, &l[..n]);
     s.input[1].write(at, &r[..n]);
@@ -590,13 +631,14 @@ fn stretch_impl<const FMA: bool>(s: &mut Space, l: &mut [f32], r: &mut [f32], am
     let mut some = [[[0.0f32; RUN]; 2]; 2];
     for (i, e) in s.early.iter().enumerate() {
         for spot in 0..2 {
-            let share: Run = std::array::from_fn(|k| e.fade[spot] + e.step[spot] * (since + k + 1) as f32);
+            let (fade, step) = (L::all(e.fade[spot]), L::all(e.step[spot]));
             for m in 0..2 {
                 let to = &mut some[i / (EARLY / 2)][m];
-                let [a, b] = [0, 1].map(|side| s.input[side].read(at, e.pos[spot][m]));
-                let [ga, gb] = e.gain[m];
-                for k in 0..RUN {
-                    to[k] = mad::<FMA>(share[k], mad::<FMA>(ga, a[k], gb * b[k]), to[k]);
+                let (a, b) = (s.input[0].read(at, e.pos[spot][m]), s.input[1].read(at, e.pos[spot][m]));
+                let (ga, gb) = (L::all(e.gain[m][0]), L::all(e.gain[m][1]));
+                for g in 0..EIGHTS {
+                    let both = ga.mad(L::at(a, g), gb.times(L::at(b, g)));
+                    fade.plus(step.times(t[g])).mad(both, L::at(to, g)).put_at(to, g);
                 }
             }
         }
@@ -615,7 +657,7 @@ fn stretch_impl<const FMA: bool>(s: &mut Space, l: &mut [f32], r: &mut [f32], am
     let mut tail_in = [[0.0f32; RUN]; 2];
     for m in 0..2 {
         for a in &mut s.rough[m] {
-            a.run::<FMA>(at, &mut early[m], n, ROUGH_G);
+            a.run::<L>(at, &mut early[m], n, ROUGH_G);
         }
         // -- What the tail is made of: the drums themselves, with less of
         // the bass. The reflections are left out: heard twice, they comb.
@@ -627,75 +669,75 @@ fn stretch_impl<const FMA: bool>(s: &mut Space, l: &mut [f32], r: &mut [f32], am
         }
         s.cut[m] = low;
         for a in &mut s.diff[m] {
-            a.run::<FMA>(at, &mut tail_in[m], n, DIFF_G);
+            a.run::<L>(at, &mut tail_in[m], n, DIFF_G);
         }
         s.swell[m].write(at, &tail_in[m][..n]);
     }
     // -- The ends of the lines, and the ears along them.
     let ln = &mut s.lines;
-    let mut x: [Run; LINES] = std::array::from_fn(|i| *ln.past[i].read(at, ln.len[i]));
+    let mut x = [[0.0f32; RUN]; LINES];
+    for i in 0..LINES {
+        x[i] = *ln.past[i].read(at, ln.len[i]);
+    }
     let mut tail = [[0.0f32; RUN]; 2];
     for ear in &mut s.ears {
         let to = &mut tail[ear.line & 1];
         for m in 0..2 {
             let from = ln.past[ear.line].read(at, ear.pos[m]);
-            let (g, step) = (0.8 * sign(ear.line + 2 * m) * ear.gain[m], 0.8 * sign(ear.line + 2 * m) * ear.step[m]);
-            for k in 0..RUN {
-                to[k] = mad::<FMA>(from[k], g + step * (since + k + 1) as f32, to[k]);
+            let sign = 0.8 * sign(ear.line + 2 * m);
+            let (g, step) = (L::all(sign * ear.gain[m]), L::all(sign * ear.step[m]));
+            for e in 0..EIGHTS {
+                L::at(from, e).mad(g.plus(step.times(t[e])), L::at(to, e)).put_at(to, e);
             }
         }
     }
     for i in 0..LINES {
-        ln.turn[i].run::<FMA>(at, &mut x[i], n, TURN_G);
+        ln.turn[i].run::<L>(at, &mut x[i], n, TURN_G);
     }
-    // -- What is lost on the way: a sample at a time, sixteen lines abreast.
-    let (kl, kh) = (s.low_k, s.high_k);
-    for k in 0..n {
-        let mut a = [0.0f32; LINES];
-        for i in 0..LINES {
-            a[i] = x[i][k];
-        }
-        for i in 0..LINES {
-            ln.low[i] = mad::<FMA>(kl, a[i] - ln.low[i], ln.low[i]);
-            ln.high[i] = mad::<FMA>(kh, a[i] - ln.high[i], ln.high[i]);
-            a[i] = mad::<FMA>(ln.high_more[i], a[i] - ln.high[i], mad::<FMA>(ln.low_more[i], ln.low[i], ln.mid[i] * a[i]));
-        }
-        for i in 0..LINES {
-            x[i][k] = a[i];
-        }
-    }
-    for i in 0..LINES {
-        add::<FMA>(&mut tail[i & 1], &x[i], sign(i));
-    }
-    // -- Everybody hears everybody, equally.
-    let mut stride = 1;
-    while stride < LINES {
-        for i in 0..LINES {
-            if i & stride == 0 {
-                let j = i | stride;
-                let (a, b) = (x[i], x[j]);
-                for k in 0..RUN {
-                    x[i][k] = a[k] + b[k];
-                    x[j][k] = a[k] - b[k];
-                }
+    // -- What is lost on the way: a sample at a time, eight lines abreast.
+    let (kl, kh) = (L::all(s.low_k), L::all(s.high_k));
+    for o in 0..LINES / LANES {
+        let (mut low, mut high) = (L::at(&ln.low, o), L::at(&ln.high, o));
+        let (mid, low_more, high_more) = (L::at(&ln.mid, o), L::at(&ln.low_more, o), L::at(&ln.high_more, o));
+        for e in 0..n.div_ceil(LANES) {
+            let mut a = [L::none(); LANES];
+            for i in 0..LANES {
+                a[i] = L::at(&x[LANES * o + i], e);
+            }
+            let mut a = L::turned(a);
+            for a in a.iter_mut().take(n - LANES * e) {
+                low = kl.mad(a.minus(low), low);
+                high = kh.mad(a.minus(high), high);
+                *a = high_more.mad(a.minus(high), low_more.mad(low, mid.times(*a)));
+            }
+            let a = L::turned(a);
+            for i in 0..LANES {
+                a[i].put_at(&mut x[LANES * o + i], e);
             }
         }
-        stride *= 2;
+        low.put_at(&mut ln.low, o);
+        high.put_at(&mut ln.high, o);
     }
+    for i in 0..LINES {
+        add::<L>(&mut tail[i & 1], &x[i], sign(i));
+    }
+    mingle::<L>(&mut x);
     // -- The matrix turns: pairs of lines swap a little of what they carry.
+    let quarter = L::all(0.25);
     for p in 0..LINES / 2 {
         let (i, j) = (p, LINES - 1 - p);
-        let ([c, d], [dc, dd]) = (ln.ramp[p], ln.ramp_step[p]);
-        let (a, b) = (x[i], x[j]);
-        for k in 0..RUN {
-            let t = (since + k + 1) as f32;
-            let (c, d) = (0.25 * (c + dc * t), 0.25 * (d + dd * t));
-            x[i][k] = c * a[k] - d * b[k];
-            x[j][k] = d * a[k] + c * b[k];
+        let [c, d] = ln.ramp[p];
+        let [dc, dd] = ln.ramp_step[p];
+        let (c, d, dc, dd) = (L::all(c), L::all(d), L::all(dc), L::all(dd));
+        for e in 0..EIGHTS {
+            let (c, d) = (quarter.times(c.plus(dc.times(t[e]))), quarter.times(d.plus(dd.times(t[e]))));
+            let (a, b) = (L::at(&x[i], e), L::at(&x[j], e));
+            c.times(a).minus(d.times(b)).put_at(&mut x[i], e);
+            d.times(a).plus(c.times(b)).put_at(&mut x[j], e);
         }
     }
     for i in 0..LINES {
-        add::<FMA>(&mut x[i], s.swell[i & 1].read(at, s.swell_ago[i]), s.swell_gain[i]);
+        add::<L>(&mut x[i], s.swell[i & 1].read(at, s.swell_ago[i]), s.swell_gain[i]);
         ln.past[i].write(at, &x[i][..n]);
     }
     s.at = at.wrapping_add(n);
@@ -716,5 +758,5 @@ fn stretch_impl<const FMA: bool>(s: &mut Space, l: &mut [f32], r: &mut [f32], am
 
 crate::dispatch! {
     /// One stretch of the place; returns its loudest sample.
-    fn stretch(s: &mut Space, l: &mut [f32], r: &mut [f32], amount: f32) -> f32 = stretch_impl
+    fn stretch(s: &mut Space, l: &mut [f32], r: &mut [f32], amount: f32) -> f32 = stretch_impl in eights
 }
