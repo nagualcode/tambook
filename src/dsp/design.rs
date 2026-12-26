@@ -164,16 +164,18 @@ const INCH: f64 = 0.0254;
 pub fn spec(kind: Kind) -> DrumSpec {
     let two = |inches: f64, depth: f64, upper: Head, lower: Head, ratio: f64, pitch: f64, air_loss: f64| DrumSpec { radius: 0.5 * inches * INCH, upper, body: Body::TwoHeads { depth, lower, ratio }, pitch, head_alone: false, air_loss };
     match kind {
-        Kind::FundoII => two(24.0, 0.50, POLYESTER, POLYESTER, 1.0, 55.0, 9.0),
-        Kind::FundoI => two(22.0, 0.50, POLYESTER, POLYESTER, 1.0, 69.0, 9.0),
-        Kind::Dobra => two(20.0, 0.45, POLYESTER, POLYESTER, 1.05, 92.0, 10.0),
+        Kind::FundoII => two(24.0, 0.50, POLYESTER, POLYESTER, 1.0, 58.0, 9.0),
+        Kind::FundoI => two(22.0, 0.50, POLYESTER, POLYESTER, 1.0, 66.0, 9.0),
+        Kind::Dobra => two(20.0, 0.45, POLYESTER, POLYESTER, 1.05, 120.0, 10.0),
         Kind::Virado => two(16.0, 0.40, POLYESTER, POLYESTER, 1.05, 122.0, 12.0),
         Kind::Repique => two(12.0, 0.30, NYLON, NYLON, 1.0, 305.0, 20.0),
         Kind::Bacurinha => DrumSpec { head_alone: true, ..two(8.0, 0.30, NYLON, NYLON, 1.0, 560.0, 26.0) },
         Kind::Caixa => two(14.0, 0.12, NYLON, FILM, 0.62, 270.0, 12.0),
         Kind::Agogo | Kind::Bloco => unreachable!("no head"),
-        // A taut head on a deep cone: it sings longer than the others.
-        Kind::Timbau => DrumSpec { radius: 7.0 * INCH, upper: Head { loss: Loss { b1: 1.8, ..NYLON.loss }, ..NYLON }, body: Body::OpenCone { length: 0.90, mouth: 0.115 }, pitch: 242.0, head_alone: true, air_loss: 15.0 },
+        // A cone as long as puts its bass and its partials where a row of
+        // them on a stage had theirs: 71, 240, 355 Hz. It sings longer than
+        // the others.
+        Kind::Timbau => DrumSpec { radius: 7.0 * INCH, upper: Head { loss: Loss { b1: 1.8, ..NYLON.loss }, ..NYLON }, body: Body::OpenCone { length: 0.74, mouth: 0.116 }, pitch: 203.0, head_alone: true, air_loss: 15.0 },
     }
 }
 
@@ -185,12 +187,12 @@ const COLOUR_HZ: [f64; 10] = [60.0, 120.0, 250.0, 500.0, 1000.0, 1800.0, 3000.0,
 
 fn colour(kind: Kind) -> [f64; 10] {
     match kind {
-        Kind::Repique | Kind::Bacurinha => [-5.9, -16.0, -16.0, -2.2, 4.1, 0.6, 12.2, 16.0, 6.1, 5.8],
+        Kind::Repique | Kind::Bacurinha => [-4.7, -12.0, -5.1, -5.0, 7.3, -2.3, 10.7, 5.8, 15.3, 11.0],
         Kind::Caixa => [-24.0, -24.0, -24.0, 13.8, -12.8, 2.8, 8.9, 12.3, 10.0, 6.4],
-        Kind::Timbau => [-1.0, -10.0, -10.0, 4.0, -3.0, 6.5, 0.0, 3.5, -5.0, 7.0],
-        Kind::FundoII | Kind::FundoI => [-3.0, 1.1, 9.6, -2.3, 13.0, 13.0, 5.0, 2.6, -3.0, 1.5],
+        Kind::Timbau => [0.5, -1.8, -4.9, -9.4, -2.6, 2.9, 3.8, 4.4, -1.3, 3.2],
+        Kind::FundoII | Kind::FundoI => [-3.7, 1.5, 11.9, -5.5, 12.7, -0.9, 2.1, -4.3, -4.7, 5.0],
         Kind::Agogo | Kind::Bloco => [0.0; 10],
-        Kind::Dobra | Kind::Virado => [-3.0, -3.0, 0.7, 10.6, 3.2, 6.4, 9.6, 0.0, 4.1, 1.7],
+        Kind::Dobra | Kind::Virado => [-2.0, -1.9, -0.2, 3.9, 3.1, 6.7, 4.2, 2.2, 3.8, 11.7],
     }
 }
 
@@ -296,7 +298,9 @@ impl Design {
         let mut voices: Vec<Voice> = Vec::with_capacity(N);
         for Picked { mode: m, pair, upper, lower } in picked {
             let axis = rng.uniform() * TAU;
-            let split = 0.004 + 0.022 * rng.uniform() / m.m.max(1) as f64;
+            // Nobody tunes a timbau with a gauge: the first pair of the ones
+            // that were heard lay a semitone apart (347 and 368 Hz).
+            let split = 0.004 + 0.022 * rng.uniform() / m.m.max(1) as f64 + if kind == Kind::Timbau && m.m == 1 { 0.040 } else { 0.0 };
             for side in 0..if pair { 2 } else { 1 } {
                 let (df, ax) = if pair { (if side == 0 { 1.0 - 0.5 * split } else { 1.0 + 0.5 * split }, axis + side as f64 * PI / (2.0 * m.m as f64)) } else { (1.0, axis) };
                 // The listener stands somewhere; the nodal lines do not care.

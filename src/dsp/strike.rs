@@ -73,8 +73,9 @@ const STICK: Touch =
     Touch { mass: 0.020, k: 6.0e8, beta: 1.8, lambda: 0.15, patch: 0.0045, line: 0.012, at: 0.30, wander: 0.10, speed: 9.0, press: 0.0, dwell: 0.0, hand: 0.0, stay: 0.0, grain: 0.004, grain_time: 0.0012, grain_top: 9000.0, shell: 0.02, hoop: 0.0 };
 const ROD: Touch =
     Touch { mass: 0.0042, k: 2.0e9, beta: 1.8, lambda: 0.10, patch: 0.0025, line: 0.016, at: 0.38, wander: 0.12, speed: 17.0, press: 0.0, dwell: 0.0, hand: 0.0, stay: 0.0, grain: 0.010, grain_time: 0.0014, grain_top: 8000.0, shell: 0.05, hoop: 0.10 };
+/// Four fingers laid flat over the edge, ten centimetres of them.
 const FINGERS: Touch =
-    Touch { mass: 0.040, k: 8.7e5, beta: 1.6, lambda: 0.55, patch: 0.011, line: 0.060, at: 0.74, wander: 0.06, speed: 5.0, press: 0.0, dwell: 0.0, hand: 0.0, stay: 0.0, grain: 0.0040, grain_time: 0.0030, grain_top: 3500.0, shell: 0.01, hoop: 0.0 };
+    Touch { mass: 0.0215, k: 2.7e6, beta: 1.6, lambda: 0.55, patch: 0.0155, line: 0.100, at: 0.89, wander: 0.04, speed: 5.8, press: 0.0, dwell: 0.0, hand: 0.0, stay: 0.0, grain: 0.0050, grain_time: 0.0030, grain_top: 3500.0, shell: 0.01, hoop: 0.0 };
 
 /// A wooden stick on iron, a steel rod on steel, wood on wood.
 const ON_IRON: Touch = Touch { mass: 0.016, k: 1.1e8, beta: 1.5, lambda: 0.12, patch: 0.0, line: 0.0, at: 0.86, wander: 0.05, speed: 5.0, press: 0.0, dwell: 0.0, hand: 0.0, stay: 0.0, grain: 0.0, grain_time: 0.001, grain_top: 9000.0, shell: 0.0, hoop: 0.0 };
@@ -112,10 +113,10 @@ fn on_head(kind: Kind, stroke: Stroke) -> Touch {
         Agogo | Bloco => unreachable!("no head"),
     };
     match (kind, stroke) {
-        (Timbau, Slap) => Touch { mass: 0.011, k: 2.4e7, beta: 1.6, lambda: 0.25, patch: 0.007, line: 0.018, at: 0.66, wander: 0.05, speed: 5.6, hand: 10.0, stay: 0.05, shell: 0.03, hoop: 0.05, grain: 0.026, grain_top: 7000.0, ..base },
+        (Timbau, Slap) => Touch { mass: 0.017, k: 4.0e7, beta: 1.6, lambda: 0.25, patch: 0.014, line: 0.009, at: 0.88, wander: 0.04, speed: 10.5, hand: 42.0, stay: 0.05, shell: 0.03, hoop: 0.05, grain: 0.0115, grain_top: 7000.0, ..base },
         (Timbau, Bass) => Touch { mass: 0.26, k: 4.2e5, beta: 1.6, lambda: 0.6, patch: 0.045, line: 0.05, at: 0.16, wander: 0.05, speed: 3.2, grain: 0.0013, grain_time: 0.0035, grain_top: 4000.0, ..base },
-        (Timbau, Accent) => Touch { speed: 6.2, k: 1.4e6, line: 0.045, hoop: 0.05, ..base },
-        (Timbau, Muted) => Touch { mass: 0.030, speed: 3.5, hand: 70.0, stay: 0.12, ..base },
+        (Timbau, Accent) => Touch { speed: 7.2, k: 4.4e6, line: 0.080, hoop: 0.05, ..base },
+        (Timbau, Muted) => Touch { mass: 0.016, speed: 4.1, hand: 70.0, stay: 0.12, ..base },
         (_, Open) => base,
         (Repique | Bacurinha, Accent) => Touch { at: 0.53, line: 0.034, wander: 0.08, speed: base.speed * 1.10, hoop: 0.8, shell: 0.12, ..base },
         (Caixa, Accent) => Touch { at: 0.42, line: 0.035, speed: 10.5, hoop: 0.8, shell: 0.06, ..base },

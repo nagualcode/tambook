@@ -262,7 +262,7 @@ fn the_drums_are_in_tune() {
     use crate::dsp::strike::Stroke;
     let who = Person { cents: 0.0, ring: 1.0, hard: 1.0, reach: 0.0, strength: 1.0 };
     for fs in [44_100.0, 96_000.0] {
-        for (kind, want) in [(Kind::FundoII, 55.0), (Kind::FundoI, 69.0), (Kind::Dobra, 92.0), (Kind::Virado, 122.0), (Kind::Repique, 305.0)] {
+        for (kind, want) in [(Kind::FundoII, 58.0), (Kind::FundoI, 66.0), (Kind::Dobra, 120.0), (Kind::Virado, 122.0), (Kind::Repique, 305.0)] {
             for tune in [0.0f32, 3.0] {
                 let mut d = Drum::new(&designs()[kind as usize], fs, who, 3);
                 d.retune(Setup { tune, ..Setup::default() });
