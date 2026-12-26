@@ -279,13 +279,14 @@ pub struct BlocoParams {
     #[param(name = "Place", group = "Bloco", default = 1)]
     pub place: EnumParam<PlaceP>,
     /// How much of the place is heard.
-    #[param(name = "Room", group = "Bloco", range = "linear(0, 1)", default = 0.32, unit = "%")]
+    #[param(name = "Room", group = "Bloco", range = "linear(0, 1)", default = 0.27, unit = "%")]
     pub room: FloatParam,
     /// Microphones from over the heads to down the street; the further, the
     /// wider everybody stands.
     #[param(name = "Distance", group = "Bloco", range = "linear(0, 1)", default = 0.42, format = "fmt_distance")]
     pub distance: FloatParam,
-    /// How close together everybody lands.
+    /// How close together everybody lands, and how much a group adds to what
+    /// is written.
     #[param(name = "Loose", group = "Bloco", range = "linear(0, 2)", default = 1.0, format = "fmt_loose")]
     pub loose: FloatParam,
     /// Compression of the whole.

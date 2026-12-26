@@ -2,7 +2,7 @@ uuid = "5ea4f6c6-62e2-58c9-88cb-af8a0de7d31a"
 name = "Reggae-Samba"
 category = "Rhythm"
 author = "Jardim Sonoro"
-comment = "Slow, deep, with a triangle in it and a long way to the back wall."
+comment = "Slow and deep, with a triangle in it to say how slow."
 
 [params]
 fundo2_on = 1
@@ -78,8 +78,8 @@ bloco_side = 0.53
 rhythm = 9
 tempo = 59
 place = 3
-room = 0.55
+room = 0.36
 distance = 0.48
 loose = 1.0
 glue = 0.3
-output = 0.6
+output = -0.3

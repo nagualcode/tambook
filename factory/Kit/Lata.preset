@@ -82,4 +82,4 @@ room = 0.25
 distance = 0.1
 loose = 0.7
 glue = 0.5
-output = 0.7
+output = 0.3

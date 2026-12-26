@@ -2,7 +2,7 @@ uuid = "949d00b9-1b25-5db2-a2f9-5b864c7ac880"
 name = "Praça"
 category = "Street"
 author = "Jardim Sonoro"
-comment = "The bloco has stopped in the square and the church is answering."
+comment = "The bloco has stopped in the square and the square has stopped with it."
 
 [params]
 fundo2_on = 1
@@ -78,8 +78,8 @@ bloco_side = 0.53
 rhythm = 0
 tempo = 59
 place = 2
-room = 0.55
+room = 0.42
 distance = 0.7
 loose = 1.1
 glue = 0.3
-output = 2.8
+output = 1.9
