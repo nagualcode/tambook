@@ -197,41 +197,63 @@ dispatch! {
     pub fn leap(blocks: &mut [Block], damp: f32) = leap_impl in eights
 }
 
-/// [`ring_some`] for [`RUN`] samples. What a voice says is a sine like any
+/// Eight voices for [`RUN`] samples. What a voice says is a sine like any
 /// other, so it can be carried on by itself, without its place and speed and
 /// the weights on them; those get to the end in one step, or stay where they
 /// are if only the first few samples are asked for.
+///
+/// And a sine that fades is `s[n+p] = C·s[n] − D·s[n−p]` for any stride `p`.
+/// By fours it is four sines that need not wait for one another, two sums a
+/// sample instead of four. C is close to 2 and has to be right to the last
+/// bit, so it is what it lacks of 2 that is worked out: twice the stride is
+/// `e ← 4e − 2ℓ − e²`, `ℓ ← 2ℓ − ℓ²`, beginning with e = κ + ℓ.
 #[inline(always)]
-fn run_some<L: Lanes, const G: usize>(b: &mut Block, damp: f32, acc: &mut [L]) {
-    let whole = acc.len() == RUN;
-    let ls: [L; G] = eights(&b.loss(damp));
-    let k: [L; G] = eights(&b.k);
-    let (mut s, mut up) = ([L::none(); G], [L::none(); G]);
-    for g in 0..G {
-        let (q0, v0) = (L::at(&b.q, g), L::at(&b.v, g));
-        let (c, d) = (L::at(&b.c, g), L::at(&b.d, g));
-        let a1 = k[g].nmad(q0, ls[g].times(v0));
-        let v1 = v0.plus(a1);
-        let a2 = k[g].nmad(q0.plus(v1), ls[g].times(v1));
-        // The first sample, and what the second has more.
-        let first = c.mad(a1, d.times(v1));
-        up[g] = c.mad(k[g].nmad(v1, ls[g].times(a1)), d.times(a2));
-        s[g] = first.plus(up[g]);
-        acc[0] = acc[0].plus(first);
-        if whole {
-            let (stay, carry) = (L::at(&b.stay, g), L::at(&b.carry, g));
-            carry.mad(v1, stay.times(q0)).put_at(&mut b.q, g);
-            carry.mad(a1, stay.times(v0)).put_at(&mut b.v, g);
-        }
+fn sing<L: Lanes>(b: &mut Block, g: usize, ls: L, acc: &mut [L; RUN], whole: bool) {
+    let k = L::at(&b.k, g);
+    let (q0, v0) = (L::at(&b.q, g), L::at(&b.v, g));
+    let (c, d) = (L::at(&b.c, g), L::at(&b.d, g));
+    let a1 = k.nmad(q0, ls.times(v0));
+    let v1 = v0.plus(a1);
+    let a2 = k.nmad(q0.plus(v1), ls.times(v1));
+    if whole {
+        let (stay, carry) = (L::at(&b.stay, g), L::at(&b.carry, g));
+        carry.mad(v1, stay.times(q0)).put_at(&mut b.q, g);
+        carry.mad(a1, stay.times(v0)).put_at(&mut b.v, g);
     }
-    for (n, o) in acc.iter_mut().enumerate().skip(1) {
-        if n > 1 {
-            for g in 0..G {
-                up[g] = up[g].plus(k[g].nmad(s[g], ls[g].times(up[g])));
-                s[g] = s[g].plus(up[g]);
-            }
+    // Four samples one after another: the first, and what each has more.
+    let s1 = c.mad(a1, d.times(v1));
+    let up = c.mad(k.nmad(v1, ls.times(a1)), d.times(a2));
+    let s2 = s1.plus(up);
+    let up = up.plus(k.nmad(s2, ls.times(up)));
+    let s3 = s2.plus(up);
+    let up = up.plus(k.nmad(s3, ls.times(up)));
+    let s4 = s3.plus(up);
+    // Four by twos.
+    let two = L::all(2.0);
+    let one = L::all(1.0);
+    let e = k.minus(ls);
+    let e2 = e.nmad(e, L::all(4.0).mad(e, two.times(ls)));
+    let l2 = ls.nmad(ls, two.nmad(ls, L::none()));
+    let (far, near) = (two.minus(e2), one.minus(l2));
+    let s5 = near.nmad(s1, far.times(s3));
+    let s6 = near.nmad(s2, far.times(s4));
+    let s7 = near.nmad(s3, far.times(s5));
+    let s8 = near.nmad(s4, far.times(s6));
+    // The rest by fours.
+    let e4 = e2.nmad(e2, two.nmad(l2, L::all(4.0).times(e2)));
+    let l4 = l2.nmad(l2, two.times(l2));
+    let (far, near) = (two.minus(e4), one.minus(l4));
+    let (mut old, mut new) = ([s1, s2, s3, s4], [s5, s6, s7, s8]);
+    for (n, s) in [s1, s2, s3, s4, s5, s6, s7, s8].into_iter().enumerate() {
+        acc[n] = acc[n].plus(s);
+    }
+    for four in 2..RUN / 4 {
+        for i in 0..4 {
+            let s = near.nmad(old[i], far.times(new[i]));
+            old[i] = new[i];
+            new[i] = s;
+            acc[4 * four + i] = acc[4 * four + i].plus(s);
         }
-        *o = o.plus(if G == EIGHTS { s[0].plus(s[1]).plus(s[G - 2].plus(s[G - 1])) } else { s[0].plus(s[G - 1]) });
     }
 }
 
@@ -239,20 +261,17 @@ fn run_some<L: Lanes, const G: usize>(b: &mut Block, damp: f32, acc: &mut [L]) {
 fn run_impl<L: Lanes>(blocks: &mut [Block], awake: usize, damp: f32, out: &mut [f32]) {
     let n = out.len().min(RUN);
     let mut acc = [L::none(); RUN];
-    let mut left = awake;
-    for b in blocks.iter_mut().take(awake.div_ceil(EIGHTS)) {
-        if left > EIGHTS / 2 {
-            run_some::<L, EIGHTS>(b, damp, &mut acc[..n]);
-        } else {
-            run_some::<L, { EIGHTS / 2 }>(b, damp, &mut acc[..n]);
+    for (i, b) in blocks.iter_mut().take(awake.div_ceil(EIGHTS)).enumerate() {
+        let loss = b.loss(damp);
+        for g in 0..EIGHTS.min(awake - EIGHTS * i) {
+            sing::<L>(b, g, L::at(&loss, g), &mut acc, n == RUN);
         }
-        left = left.saturating_sub(EIGHTS);
     }
     mix_down(&acc, &mut out[..n]);
 }
 dispatch! {
-    /// [`ring`] for [`RUN`] samples, after [`leap`]: the same sound for three
-    /// quarters of the work. For fewer, what they sound like; the voices stay
+    /// [`ring`] for [`RUN`] samples, after [`leap`]: the same sound for less
+    /// than half the work. For fewer, what they sound like; the voices stay
     /// where they were.
     pub fn run(blocks: &mut [Block], awake: usize, damp: f32, out: &mut [f32]) = run_impl in eights
 }

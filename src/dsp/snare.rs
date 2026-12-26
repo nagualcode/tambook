@@ -250,10 +250,11 @@ fn together<L: Lanes, const J: usize>(them: [Alone; J], n: usize) {
         *alive = Alive::of(t.s, t.b);
     }
     let mut said = [[L::none(); RUN]; J];
-    let mut forces = [[[0.0f32; WIRES]; RUN]; J];
+    let mut them = them;
     for k in 0..n {
         for j in 0..J {
-            let (s, b, a) = (&*them[j].s, &*them[j].b, &mut alive[j]);
+            let Alone { s, b, forces, .. } = &mut them[j];
+            let (s, b, a) = (&**s, &**b, &mut alive[j]);
             let mut to = [L::none(); EIGHTS];
             for g in 0..EIGHTS {
                 let x = L::at(&b.k, g).nmad(a.q[g], loss[j][g].times(a.v[g]));
@@ -261,13 +262,12 @@ fn together<L: Lanes, const J: usize>(them: [Alone; J], n: usize) {
                 a.q[g] = a.q[g].plus(a.v[g]);
                 to[g] = L::at(&b.c, g).mad(x, L::at(&b.d, g).times(a.v[g]));
             }
-            let direct = rattle::<L>(s, a, &mut forces[j][k]);
+            let direct = rattle::<L>(s, a, &mut forces[k]);
             said[j][k] = direct.plus(to[0].plus(to[1]).plus(to[2].plus(to[3])));
         }
     }
-    for (((t, a), said), forces) in them.into_iter().zip(alive).zip(&said).zip(forces) {
+    for ((t, a), said) in them.into_iter().zip(alive).zip(&said) {
         a.back(t.s, t.b);
-        *t.forces = forces;
         mix_down(said, &mut t.out[..n]);
     }
 }
