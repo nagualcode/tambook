@@ -1,6 +1,6 @@
 //! The players. Each is a handful of strokes of a loaded brush, thin where
 //! it lands and where it leaves: one for the head, one or two to stand on,
-//! two for the arms, over a patch of colour that is the drum. No two stand
+//! two for the arms, over one patch of colour that is the drum. No two stand
 //! alike. (They began as cut-outs in a study by Jardim Sonoro, "Bahia,
 //! paisagem rítmica", and have been losing detail since.)
 
@@ -210,24 +210,6 @@ fn egg((x, y): P2, rx: f32, ry: f32, tilt: f32, squeeze: f32) -> Vec<P2> {
         .collect()
 }
 
-/// The part of a convex shape to the left of the line from `a` to `b`.
-fn cut(shape: &[P2], a: P2, b: P2) -> Vec<P2> {
-    let side = |p: P2| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
-    let mut out = Vec::with_capacity(shape.len() + 2);
-    for i in 0..shape.len() {
-        let (p, q) = (shape[i], shape[(i + 1) % shape.len()]);
-        let (s, t) = (side(p), side(q));
-        if s >= 0.0 {
-            out.push(p);
-        }
-        if s * t < 0.0 {
-            let u = s / (s - t);
-            out.push((p.0 + (q.0 - p.0) * u, p.1 + (q.1 - p.1) * u));
-        }
-    }
-    out
-}
-
 /// How somebody is moving.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Pose {
@@ -363,65 +345,52 @@ fn strokes(s: usize) -> &'static [Vec<Rib>] {
     &ALL.get_or_init(|| BODIES.iter().map(|b| [&b.head].into_iter().chain(&b.arms).chain(b.frame).map(|s| ribs(&flat(s.from, s.to), s.press)).collect()).collect())[s]
 }
 
-/// The drum: a patch of colour that changes where something crosses it.
-fn instrument(p: &Pen, s: usize, bells: bool, one: Color32, two: Color32, ink: Color32) {
-    // A shape in two colours either side of a line.
-    let split = |shape: &[P2], a: P2, b: P2| {
-        p.fill(shape, one);
-        p.fill(&cut(shape, a, b), two);
-    };
+/// The drum: a patch of colour.
+fn instrument(p: &Pen, s: usize, bells: bool, skin: Color32, ink: Color32) {
     match s {
-        0 => split(&egg((80.0, 118.0), 29.0, 27.0, 0.0, 0.0), (92.0, 80.0), (74.0, 160.0)),
-        1 => split(&egg((80.0, 124.0), 25.0, 23.0, 0.0, 0.0), (40.0, 118.0), (120.0, 132.0)),
-        2 => split(&egg((80.0, 112.0), 23.5, 19.0, -14.0, 0.0), (58.0, 86.0), (100.0, 142.0)),
+        0 => p.fill(&egg((80.0, 118.0), 29.0, 27.0, 0.0, 0.0), skin),
+        1 => p.fill(&egg((80.0, 124.0), 25.0, 23.0, 0.0, 0.0), skin),
+        2 => p.fill(&egg((80.0, 112.0), 23.5, 19.0, -14.0, 0.0), skin),
         3 => {
-            p.hair(&flat((33.0, 113.0), &[Quad((80.0, 128.0), (128.0, 112.0))]), 2.2, ink);
-            p.fill(&egg((51.0, 108.0), 12.0, 11.0, 0.0, 0.0), one);
-            p.fill(&egg((110.0, 107.0), 12.0, 11.0, 0.0, 0.0), one);
-            split(&egg((81.0, 109.0), 15.0, 14.0, 0.0, 0.0), (90.0, 80.0), (72.0, 140.0));
-        }
-        4 => split(&egg((78.0, 110.0), 25.0, 13.5, -16.0, 0.0), (92.0, 84.0), (70.0, 140.0)),
-        5 => split(&egg((76.0, 100.0), 16.0, 14.0, 24.0, 0.0), (52.0, 92.0), (100.0, 112.0)),
-        6 => {
-            split(&egg((80.0, 108.0), 28.0, 11.0, -4.0, 0.0), (96.0, 80.0), (74.0, 140.0));
-            // The wires.
-            for x in [66.0, 73.0, 87.0, 94.0] {
-                p.hair(&[(x, 121.0), (x - 1.0, 129.0)], 1.6, ink);
+            p.hair(&flat((33.0, 113.0), &[Quad((80.0, 128.0), (128.0, 112.0))]), 2.0, ink);
+            for (x, y, r) in [(51.0, 108.0, 12.0), (81.0, 109.0, 15.0), (110.0, 107.0, 12.0)] {
+                p.fill(&egg((x, y), r, 0.93 * r, 0.0, 0.0), skin);
             }
         }
-        7 => split(&egg((80.0, 122.0), 17.0, 37.0, 0.0, 0.42), (40.0, 116.0), (120.0, 104.0)),
+        4 => p.fill(&egg((78.0, 110.0), 25.0, 13.5, -16.0, 0.0), skin),
+        5 => p.fill(&egg((76.0, 100.0), 16.0, 14.0, 24.0, 0.0), skin),
+        6 => {
+            p.fill(&egg((80.0, 108.0), 28.0, 11.0, -4.0, 0.0), skin);
+            // The wires.
+            for x in [66.0, 73.0, 87.0, 94.0] {
+                p.hair(&[(x, 121.0), (x - 1.0, 129.0)], 1.4, ink);
+            }
+        }
+        7 => p.fill(&egg((80.0, 122.0), 17.0, 37.0, 0.0, 0.42), skin),
         8 if bells => {
-            p.hair(&flat((52.0, 116.0), &[Quad((44.0, 96.0), (40.0, 104.0))]), 2.0, ink);
-            p.fill(&egg((40.0, 119.0), 8.0, 13.0, 14.0, -0.42), one);
-            p.fill(&egg((57.0, 122.0), 6.4, 10.0, -16.0, -0.42), two);
+            p.hair(&flat((52.0, 116.0), &[Quad((44.0, 96.0), (40.0, 104.0))]), 1.8, ink);
+            p.fill(&egg((40.0, 119.0), 8.0, 13.0, 14.0, -0.42), skin);
+            p.fill(&egg((57.0, 122.0), 6.4, 10.0, -16.0, -0.42), skin);
         }
         8 => {
             // Three lines that nearly meet.
-            p.hair(&[(40.0, 100.0), (24.0, 130.0)], 3.0, one);
-            p.hair(&[(26.0, 134.0), (57.0, 133.0)], 3.0, one);
-            p.hair(&[(58.0, 128.0), (44.0, 101.0)], 3.0, two);
+            p.hair(&[(40.0, 100.0), (24.0, 130.0)], 2.8, skin);
+            p.hair(&[(26.0, 134.0), (57.0, 133.0)], 2.8, skin);
+            p.hair(&[(58.0, 128.0), (44.0, 101.0)], 2.8, skin);
         }
         _ => {
-            let block = [(57.0, 101.0), (101.0, 95.0), (105.0, 113.0), (60.0, 120.0)];
-            split(&block, (70.0, 80.0), (78.0, 140.0));
-            p.hair(&[(66.0, 110.5), (98.0, 105.5)], 2.2, ink);
+            p.fill(&[(57.0, 101.0), (101.0, 95.0), (105.0, 113.0), (60.0, 120.0)], skin);
+            p.hair(&[(66.0, 110.5), (98.0, 105.5)], 2.0, ink);
         }
     }
 }
 
-/// Three hairs that cross: what a blow leaves in the air.
-fn star(p: &Pen, c: P2, r: f32, turn: f32, col: Color32) {
-    for i in 0..3 {
-        let (s, k) = (turn + i as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
-        // One arm longer than the others.
-        let r = if i == 0 { 1.25 * r } else { r };
-        p.stroke(&[(c.0 - r * k, c.1 - r * s), c, (c.0 + r * k, c.1 + r * s)], &[0.5, 1.5, 0.5], col);
-    }
-}
+/// Middle and half width of each drum: where what it sends out begins.
+const RIM: [(P2, f32); SECTIONS] =
+    [((80.0, 118.0), 30.0), ((80.0, 124.0), 26.0), ((80.0, 112.0), 24.0), ((81.0, 109.0), 34.0), ((78.0, 110.0), 25.0), ((76.0, 100.0), 17.0), ((80.0, 108.0), 28.0), ((80.0, 120.0), 30.0), ((47.0, 119.0), 17.0), ((81.0, 107.0), 24.0)];
 
-/// The strokes alone, all of one colour and lighter of hand: the others of
-/// the section, and whoever has left.
-pub(super) fn shadow_of(p: &Pen, s: usize, weight: f32, c: Color32) {
+/// The strokes alone, for whoever has left.
+fn shadow_of(p: &Pen, s: usize, weight: f32, c: Color32) {
     let mut mesh = Mesh::default();
     for s in strokes(s) {
         p.ink(s, weight, c, &mut mesh);
@@ -433,20 +402,24 @@ pub(super) fn shadow_of(p: &Pen, s: usize, weight: f32, c: Color32) {
 /// left.
 pub(super) fn player(p: &Pen, s: usize, pose: Pose, pg: &Page, out: bool) {
     if out {
-        shadow_of(p, s, 0.9, pg.shade);
+        shadow_of(p, s, 0.8, pg.hair());
         return;
     }
     let b = &BODIES[s];
     let strokes = strokes(s);
-    let (one, two) = pg.coat[s];
-    let ink = pg.limb;
+    let ink = pg.ink;
     let e = pose.energy;
-    // The ground.
-    p.scaled(1.0 + 0.18 * e, 1.0, (80.0, 176.0)).stroke(&[(40.0, 177.0), (80.0, 175.0), (120.0, 177.0)], &[0.6, 2.6, 0.6], pg.shade);
     let body = p.moved(pose.sway * 0.75, pose.bob).turned(pose.sway * 1.15, (80.0, 124.0));
     // The drum behind the strokes, so that they cross it.
     let beat = 1.0 + 0.10 * e;
-    instrument(&body.scaled(beat, beat, (80.0, 112.0)), s, pose.bells, one, two, ink);
+    let skin = pg.skin(s);
+    let (middle, rim) = RIM[s];
+    if e > 0.04 {
+        // The sound of it: one ring, on its way out.
+        let far = 1.0 + 0.62 * (1.0 - e.min(1.0));
+        p.pt.circle_stroke(body.at(middle), rim * far * p.k, Stroke::new((1.6 * p.k).max(1.0), super::mix(pg.field, skin, (1.1 * e).min(0.9))));
+    }
+    instrument(&body.scaled(beat, beat, (80.0, 112.0)), s, pose.bells, skin, ink);
     let mut mesh = Mesh::default();
     for (i, f) in strokes[3..].iter().enumerate() {
         // The spine sways, the feet stay.
@@ -464,22 +437,16 @@ pub(super) fn player(p: &Pen, s: usize, pose: Pose, pg: &Page, out: bool) {
         let hand = &s[s.len() - 1];
         let on = |d: f32| (hand.at.0 + hand.across.1 * d, hand.at.1 - hand.across.0 * d);
         match b.holds {
-            Holds::Mallet(r) => arm.disc(on(0.8 * r), r, two),
-            Holds::Stick(l) => arm.hair(&[on(-0.35 * l), on(0.65 * l)], 1.9, two),
+            Holds::Mallet(r) => arm.disc(on(0.8 * r), 0.9 * r, ink),
+            Holds::Stick(l) => arm.hair(&[on(-0.35 * l), on(0.65 * l)], 1.5, ink),
             Holds::Hand => {}
         }
-    }
-    if e > 0.10 {
-        let w = ((e - 0.10) * 1.2).min(1.0);
-        star(&body, if pose.hand > 0.0 { (34.0, 40.0) } else { (128.0, 34.0) }, 11.0 * w, 0.35 + 0.5 * e, one);
     }
 }
 
 /// A patch and the stroke that crosses it, for the name of the thing.
-pub(super) fn emblem(pt: &Painter, c: Pos2, r: f32, ink: Color32, one: Color32, two: Color32) {
+pub(super) fn emblem(pt: &Painter, c: Pos2, r: f32, pg: &Page) {
     let p = Pen::new(pt, c - vec2(80.0, 80.0) * (r / 26.0), r / 26.0);
-    let round = egg((80.0, 80.0), 24.0, 24.0, 0.0, 0.0);
-    p.fill(&round, one);
-    p.fill(&cut(&round, (92.0, 50.0), (68.0, 110.0)), two);
-    p.stroke(&flat((97.0, 46.0), &[Quad((80.0, 76.0), (64.0, 116.0))]), &[1.4, 5.6, 6.6, 1.6], ink);
+    p.disc((80.0, 80.0), 24.0, pg.hue);
+    p.stroke(&flat((97.0, 46.0), &[Quad((80.0, 76.0), (64.0, 116.0))]), &[1.4, 5.6, 6.6, 1.6], pg.ink);
 }
