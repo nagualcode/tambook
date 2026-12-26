@@ -16,7 +16,7 @@ A drum kit in which every piece of the kit is a crowd.
 
 You play it like any other drum plug-in: one key, one instrument. The difference is what happens next. Press C1 and four people swing four mallets at four 24-inch surdos. They have practised together, so they land within a few milliseconds of each other. They have not practised *that* much, so they do not land together. Each drum is tuned a little apart from the next, struck a little off the last place, standing somewhere in the street. What you hear is all of them, and the houses.
 
-Or you hold one key and they do the playing: twelve rhythms, each with its parts, its fills, a break and a way of ending, in time with your host.
+Or you hold one key and they do the playing: twelve rhythms, each with its parts, its turns, a call and its answer, breaks, a way in and a way out, in time with your host. Left alone they do not play the same bar twice running, any more than people do.
 
 There are no samples in here. Two heads and the air between them are solved for each kind of drum; every blow is a mass with a speed meeting a skin that gives way; the snare drum hisses because eight wires really are being thrown off a head and coming back. Play harder and it gets brighter. Nobody told it to.
 
@@ -42,7 +42,7 @@ It is an instrument: put it on a MIDI track. In Ableton Live it appears under Pl
 4. Drag somebody across the stage. You now hear him from over there. Drag him towards you. He is now louder.
 5. Send everybody home but the repiques (touch the names). Now drag **Players** from one to twelve while you play. That is the whole idea of the instrument.
 6. Turn up **Loose**. Sunday. Carnival. Ash Wednesday.
-7. Touch the preset's name, choose **Samba-Reggae** on the right, hold E1. Now you are in front of them instead of among them.
+7. Touch the preset's name, choose **Samba-Reggae** on the right, hold C#1 for four bars and then D#1 for as long as you like. Now you are in front of them instead of among them.
 8. Push the mod wheel up. The leader has closed a hand, and every head is damped.
 
 ## Two ways of playing
@@ -84,17 +84,22 @@ Middle C is C3, the way Live counts. Drums ignore note-off.
 
 | Left hand: everybody | | | Right hand: one section at a time | |
 |---|---|---|---|---|
-| C#1 | **Intro**: repiques and caixas call | | C2 | Fundo II |
-| C1 | **A**: the bones | | D2 | Fundo I |
-| D1 | **B**: with something on them | | E2 | Dobra |
-| E1 | **Full** | | F2 | Virado |
-| D#1 | **Auto**: parts and fills as they come, four bars at a time | | G2 | Repique |
-| F1, G1, A1 | **Fills** 1, 2, 3: one beat, for as long as you insist | | A2 | Bacurinha |
-| F#1 | **Break**: hands off; let go and they are back on the beat | | B2 | Caixa |
-| B1 | **End**: the last bar, the last blow, silence | | C3 | Timbau |
-| | | | D3, E3 | Agogô and triangle, bloco |
+| C#1 | **Intro**: four bars that lead in | | C2 | Fundo II |
+| A#1 | **Call**: one repique asks, the surdos answer, and then everybody; four bars | | D2 | Fundo I |
+| C1 | **A**: the bones | | E2 | Dobra |
+| D1 | **B**: with something on them | | F2 | Virado |
+| E1 | **Full** | | G2 | Repique |
+| D#1 | **Auto**: parts, turns and breaks as they come, four bars at a time | | A2 | Bacurinha |
+| F1 | **Fill 1**: a little turn into every beat | | B2 | Caixa |
+| G1 | **Fill 2**: two beats of something else, and two more | | C3 | Timbau |
+| A1 | **Fill 3**: a whole bar that leads to the next one | | D3 | Agogô and triangle |
+| F#1 | **Break**: two bars that everybody knows | | E3 | Bloco |
+| G#1 | **Stop**: hands off; let go and they are back on the beat | | | |
+| B1 | **End**: the last bar, the last blow, silence | | | |
 
-A part plays for as long as its key is down, or the sustain pedal. How hard you press is how hard they play; one section on its own also plays more notes for a harder key. From F3 up the drums answer blow by blow, as in a kit, so there is a hand left to play solo over the group.
+A part plays for as long as its key is down, or the sustain pedal. A fill, a break or a stop goes over the top of it, so keep the part held and tap the other with whatever finger is free. How hard you press is how hard they play; one section on its own also plays more notes for a harder key. From F3 up the drums answer blow by blow, as in a kit, so there is a hand left to play solo over the group.
+
+What is written is only half of it. With **Loose** above zero the weak strokes come and go, and one repique and one timbau talk between the others, more so towards the end of a phrase. None of it is dice: the same bar of the same song is always played the same way, so what you heard is what you bounce. At zero they play what is on the page and nothing else.
 
 They keep the host's time, and come in where the bar is, not where your finger was. With the host stopped, the first key is the first beat. Touch the tempo at the top and they walk at the pace the rhythm likes instead; drag it for any other.
 
@@ -121,9 +126,11 @@ The repiques and the timbaus also have a soloist, who has keys of their own and 
 
 **The people are the controls.** Touch one and that section plays (in a rhythm it comes in, until you touch it again). Across is where you hear them from, down is louder. Double click puts them back. Touch the name and they go home; touch it again and they come back. Sections at home cost nothing.
 
-Under them, the keys. Under the keys, twelve discs that fill up. Six belong to whoever you touched last:
+They stand on a line. In a rhythm the line is also the bar: sixteen marks, the tall ones are the clave, and the one in colour is now. Under it, the keys, as words you can press; what is playing is underlined. A part pressed on the page waits for the bar line, and a fill is over when it gets there, since nobody can be expected to click in time.
 
-| Disc | What it does |
+Under the keys, twelve rings with a bead on each. Six belong to whoever you touched last, whose name is on the left:
+
+| Control | What it does |
 |---|---|
 | Players | One to twelve. (Racks of virado and agogôs: one to four.) Everybody has an instrument of their own. |
 | Level, Side | The same as dragging the figure. |
@@ -133,16 +140,16 @@ Under them, the keys. Under the keys, twelve discs that fill up. Six belong to w
 
 And six to everybody:
 
-| Disc | What it does |
+| Control | What it does |
 |---|---|
-| Studio, Street, Square, Court | The place. |
+| Studio, Street, Square, Court | The place, in four quarters. Touch the one you want. |
 | Room | How much of it answers back. |
 | Distance | From over the heads to a balcony across the street. The further, the wider everybody stands. |
-| Loose | How far either side of the beat the players land. At zero they are one very large person. Halfway is a good Sunday. |
+| Loose | How far either side of the beat the players land, and how much a group adds to what is written. At zero they are one very large person. Halfway is a good Sunday. |
 | Glue | A compressor that leans on everybody together. |
 | Output | The last fader, with the level going round it. |
 
-Drag a disc, Shift for fine, double click to send it home. The circle at the top changes the light: day, dusk, night. The window can be any size and any shape; the page rearranges itself.
+Drag one, Shift for fine, double click to send it home. The line under the preset's name says what is under your finger. The circle at the top changes the light: day, dusk, night. The window can be any size and any shape; the page rearranges itself.
 
 | Dusk | Night |
 |---|---|
@@ -158,15 +165,17 @@ They live inside the plug-in (touch the name at the top), not in your DAW's brow
 | Court | Candeal, Quadra, Terreiro |
 | Studio | Estúdio, Fita, Abafado, Couro |
 | Kit | Um de Cada, Fundão, Lata, Trovão |
-| **Rhythm** | Samba-Reggae (likes 112 bpm), Pixote (104), Tamanquinho (98), Samba Afro (96), Ijexá (82), Samba de Roda (94), Pagodão (116), Samba Duro (108), Reggae-Samba (84), Fricote (126), Marcha-Afro 2/4 (93), Samba de Caboclo (110) |
+| **Rhythm** | Samba-Reggae (likes 92 bpm), Pixote (98), Tamanquinho (98), Samba Afro (96), Ijexá (82), Samba de Roda (94), Pagodão (116), Samba Duro (108), Reggae-Samba (84), Fricote (126), Marcha-Afro 2/4 (93), Samba de Caboclo (110) |
 
 Changing preset stops the bloco that is playing. Another one turns the corner. Move anything and the name gets a star; the list remembers where you started, for when you have gone too far.
 
+The low drums are not tuned the same everywhere, because they are not tuned the same anywhere. As built they are a big show's: 58, 66 and 120 Hz. The hand-drum presets have them half an octave up, where a studio recording had them; others follow a rehearsal, a lesson in the street and a march.
+
 ## The grooves
 
-MIDI files in `grooves/`, written for this map. For the kits: **Ladeira** (samba-reggae, 88 bpm, with the call at the start), **Rua** (faster, 124), **Candeal** (timbaus in front, 104), **Doze por Oito** (twelve-eight), **Virada** (call and response), and **Um a Um**, which plays every key once softly and once not. For the rhythms: **Roda**, which holds down one key after another so that you can see what each is for.
+MIDI files in `grooves/`, written for this map. For the kits: **Ladeira** (samba-reggae, 88 bpm, with the call at the start), **Rua** (faster, 124), **Candeal** (timbaus in front, 104), **Doze por Oito** (twelve-eight), **Virada** (call and response), and **Um a Um**, which plays every key once softly and once not. For the rhythms: **Roda**, which holds down one key after another, from the intro to the end, so that you can see what each is for.
 
-The sixteenths are not even: the third and fourth of each beat come a little early, the way they are played. The group does the same without being asked.
+The sixteenths are not even: the last three of each beat come a little early, the third most of all, the way they are played. The group does the same without being asked.
 
 ## Observations (recipes)
 
@@ -175,7 +184,9 @@ The sixteenths are not even: the third and fourth of each beat come a little ear
 - **A kick drum with a biography:** Fundão, only Fundo II, Ring at 200%.
 - **Carnival, from the first floor:** Arrastão. More than ninety people.
 - **A percussion section for a finished song:** any rhythm, D#1 held from beginning to end, everybody home but caixa, timbau and agogô.
-- **A build-up:** Samba-Reggae: B2, add G2, add C2 and D2, F#1 for a beat, E1.
+- **A build-up:** Samba-Reggae: B2, add G2, add C2 and D2, G#1 for a beat, E1.
+- **The top of a song:** C#1 for four bars, then E1.
+- **A chorus coming:** hold the part and tap A1 for the bar before it. F#1 if it deserves two.
 - **Electronic pads:** give the caixas and repiques one or two players and Loose near zero, so that what you feel is what you hear.
 - **The break where everybody stops:** mod wheel up on the last beat.
 
@@ -185,13 +196,15 @@ The sixteenths are not even: the third and fourth of each beat come a little ear
 
 **Is there AI in it?** Not while it plays. A little gradient descent was used beforehand, to find out how quickly a nylon head forgets.
 
-**Does it sound like the real thing?** Averaged over ten bands, most strokes are two to three decibels away from the recordings they were measured against; the caixa and the virado are four and five, and the table shows where. Some of those recordings are of Brazilian drums. None is of *those* drums in *that* street. [The record](docs/ACOUSTICS.md) says exactly what was compared with what. If you can record one stroke at a time in Salvador, we would like to hear from you.
+**Does it sound like the real thing?** Averaged over ten bands, a stroke is one to three decibels away from the recorded ones it was measured against. For the surdos, the repiques and the timbaus those are two hundred lone blows found in recordings of the street and the stage: the right drums in the right hands, mostly through a telephone. [The record](docs/ACOUSTICS.md) says exactly what was compared with what, and what a telephone cannot hear. If you can record one stroke at a time in Salvador through anything better, we would like to hear from you.
+
+**Where do the fills come from?** From listening to people who play them. The words are the street's; the sentences are ours. Nobody's arrangement is in here.
 
 **It is using a lot of processor.** You have hired ninety drummers. Thirty-five of them take about a twentieth of one core; one of each, about a hundredth. Send somebody home.
 
 **Can I have each section on its own output?** Not yet. It is on the [roadmap](ROADMAP.md). For now, one instance per section works, and the players do not mind.
 
-**Can I write my own rhythms?** In your DAW, with a kit. In the plug-in, only by asking the [source](src/dsp/roda.rs) nicely: a rhythm is a dozen lines of letters.
+**Can I write my own rhythms?** In your DAW, with a kit. In the plug-in, only by asking the [source](src/dsp/roda/score.rs) nicely: a rhythm is a dozen lines of letters, and a [turn](src/dsp/roda/turns.rs) is five.
 
 **Is this affiliated with any bloco?** No. It is not affiliated with, endorsed by or connected to Olodum, its school, Timbalada or any other group. It exists because of what they, and the people who taught them, did with these drums. Go and hear them.
 

@@ -31,14 +31,30 @@ by itself), `space.rs`, `glue.rs`, `engine.rs`.
 
 | Section | Head | Depth | Heads | Pitch as built | Tension | Label |
 |---|---|---|---|---|---|---|
-| Fundo II | 24" | 50 cm | polyester, two | 55 Hz | 1.6 kN/m | sizes [SCORE], pitch [INFER] |
-| Fundo I | 22" | 50 cm | polyester, two | 69 Hz | 2.0 kN/m | sizes [SCORE], pitch [INFER] |
-| Dobra | 20" | 45 cm | polyester, two | 92 Hz | 2.8 kN/m | size [SCORE], pitch [INFER] |
+| Fundo II | 24" | 50 cm | polyester, two | 58 Hz | 1.8 kN/m | sizes [SCORE], pitch [MEASURED] on a show |
+| Fundo I | 22" | 50 cm | polyester, two | 66 Hz | 1.9 kN/m | the same |
+| Dobra | 20" | 45 cm | polyester, two | 120 Hz | 4.7 kN/m | size [SCORE], pitch [MEASURED] on a lesson |
 | Virado | 16" ×3 | 40 cm | polyester, two | 98, 122, 158 Hz | 2.9 kN/m (middle) | [DESIGN] |
-| Repique | 12" | 30 cm | nylon, two | 305 Hz | 8.0 kN/m | size [SCORE], pitch [MEASURED] on BRID (320 Hz) |
+| Repique | 12" | 30 cm | nylon, two | 305 Hz | 8.0 kN/m | size [SCORE], pitch [MEASURED] on BRID (320 Hz) and in Bahia (303 to 332) |
 | Bacurinha | 8" | 30 cm | nylon, two | 560 Hz, head alone | 9.3 kN/m | [SCORE], pitch [DESIGN] |
 | Caixa | 14" | 12 cm | nylon over film, wires | 270 Hz | 7.4 kN/m | [SCORE], ratio of the heads [ART] |
-| Timbau | 14" | 90 cm, open cone | nylon, one | 242 Hz, head alone | 7.0 kN/m | size [SCORE], pitch [DESIGN] |
+| Timbau | 14" | 74 cm, open cone | nylon, one | 203 Hz, head alone | 5.0 kN/m | size [SCORE], length and pitch fitted to the partials of real ones [MEASURED] |
+
+How low the low drums are is nobody's rule. What the seven recordings of
+[RESEARCH.md](RESEARCH.md) had, the strongest partial a twentieth of a second after
+every low blow [MEASURED]:
+
+| | The low pair | Higher ones |
+|---|---|---|
+| A big show | 58 and 65 Hz | 127 to 131 |
+| A studio, timbaus in front | 82 and 98 Hz | |
+| A lesson in the street | 76 and 90 Hz | 118 to 120, and one that answers at 161 |
+| A rehearsal | 76 and 85 Hz | 135 |
+| Women's groups, on the march | 81 Hz | 135 |
+| A small group | 77 Hz | 111, 133 |
+| Under a row of timbaus | 71 to 80 Hz | |
+
+The drums are built as the show's. The presets turn the rods towards the others.
 
 Air is at 28 °C (ρ = 1.17 kg/m³, c = 348 m/s): Salvador, late afternoon. Heads:
 polyester 0.36 kg/m², nylon 0.27, snare film 0.11 [ART, INFER].
@@ -78,11 +94,21 @@ Checks:
 - A real 20" surdo with leather heads (BRID): 63, 112, 155 to 170, 190, 217,
   249, 287 Hz. Solver: 63, 114 to 121, 162 to 171, 188 to 206, 226, 249, 282 to
   289 Hz. Its fundamental falls 60 dB in 2.8 s; so does the model's. [MEASURED]
+- Repiques in three recordings from Salvador: 303 to 332, 377 to 398, 505 to 565,
+  730 to 750 Hz. Solver: 305, 399, 523 to 552, 734 to 751 Hz. The second is the
+  two heads swelling together against the air between them; the solver had it
+  there before we had heard it. [MEASURED]
+- A row of timbaus on a stage, 102 open strokes with nobody else in the way: 71
+  to 74 Hz (the cone's own bass), 226 to 250, 307 to 336, a pair about 5% apart
+  between 347 and 380, 513 Hz. Solver, once the cone is as long and the head as
+  slack as theirs: 75, 229, 353, 364 and 381, 542 to 547 Hz. The head we had
+  guessed was three semitones too tight, and its second partial, at 433 Hz, as
+  loud as the first: a bongo's idea of a timbau. [MEASURED]
 
 First modes of the drums as built, and how long they take to fall 60 dB: Fundo
-II 55 Hz 2.3 s, 100 to 104 Hz 1.9 s, 120 Hz 0.4 s, 149 Hz 1.9 s; Repique 305 Hz
-0.40 s, 523 to 552 Hz 0.34 s, 787 Hz 0.44 s; Timbau 67 Hz (the cone's own bass)
-0.44 s, 227 Hz 0.24 s, 433 Hz 0.45 s. [MEASURED on the engine]
+II 58 Hz 2.2 s, 106 to 109 Hz 1.9 s, 124 Hz 0.4 s, 157 Hz 1.8 s; Repique 305 Hz
+0.40 s, 399 Hz 0.09 s, 523 to 552 Hz 0.34 s; Timbau 75 Hz 0.45 s, 229 Hz 0.21 s,
+364 and 381 Hz 0.67 s. [MEASURED on the engine]
 
 ## 3. Which modes get a voice
 
@@ -91,7 +117,8 @@ drum rings with 128 resonators (surdos) or 192 (the rest), a bell with 22, a
 block with eight:
 
 - the solved modes from the bottom up, split in two where a head pulled down
-  unevenly splits them (0.4 to 2.6%) [ART, DESIGN];
+  unevenly splits them (0.4 to 2.6%; the first pair of a timbau 5%, as heard)
+  [ART, DESIGN, MEASURED];
 - above those, a sparse draw from the modes that do radiate, each standing for
   its neighbours in energy [DESIGN];
 - on the caixa, 64 of the lower head's own, for the wires to stir;
@@ -119,16 +146,25 @@ the two of them meeting. Solved by Newton's method every sample.
 
 | | Mass | Lasts | Where |
 |---|---|---|---|
-| Fundo mallet | 95 to 105 g | 11 ms | near the middle (0.20 of the radius) |
+| Fundo mallet | 95 to 105 g | 14 ms | near the middle (0.20 of the radius) |
 | Dobra, virado mallet | 55 to 62 g | 9 ms | 0.25 |
-| Caixa stick | 20 g | 4.4 ms | 0.30 |
+| Caixa stick | 20 g | 4.9 ms | 0.30 |
 | Repique rod | 4.2 g | 1.7 ms | 0.38, along 16 mm of whip |
-| Timbau, fingers | 40 g | 3.7 ms | 0.74 |
-| Timbau, slap | 11 g | 2.2 ms | 0.66 |
-| Timbau, palm | 260 g | 6.7 ms | 0.16 |
+| Timbau, open hand | 21 g | 3.9 ms | 0.89, along 100 mm of fingers |
+| Timbau, slap | 17 g | 3.7 ms | 0.88, 9 mm of fingertip, and it stays 50 ms |
+| Timbau, palm | 260 g | 11 ms | 0.16 |
 
 Durations are [MEASURED] on the engine at 80% force. Masses are effective ones
 [INFER]. Positions follow how the drums are played [SCORE, INFER].
+
+The two hands of the timbau were found, not guessed: sixteen numbers (how heavy,
+how stiff, how much of it, where, and the drum under it) moved by an evolution
+strategy until 102 open strokes and 46 slaps of a real row of timbaus were met
+at once. The open hand came out laid across the edge with the whole length of
+its fingers on the head, which is what silences everything above the second
+partial and leaves the round note; a slap lands in the same place with a tenth
+of that, and holds on. On the stage the two are equally loud. Here a slap used to
+be 4 to 8 dB louder; now they are within one. [MEASURED]
 
 Two details matter more than expected:
 
@@ -173,7 +209,7 @@ no recording shows.
 
 What the physics leaves out (a microphone, the bodies of the players, a street)
 is ten numbers per drum family, dB at ten frequencies, fitted in a closed loop
-against recorded strokes (`tools/closed_loop.py`), after a first pass by gradient
+against recorded strokes (`tools/closed_loop.py`, section 11), after a first pass by gradient
 descent through a differentiable copy of the drum (`tools/ddsp_fit.py`), which
 also gave the losses of the nylon heads. The machine learning ends there: what
 runs in the plug-in is the drum.
@@ -193,21 +229,64 @@ stands is told by level, dullness and the place, not by delay.
 
 Drums add up as drums: eight repiques are 3 to 13 dB stronger than one, not 18.
 
-**When the group plays by itself** (`roda.rs`), a rhythm is a page: who plays
-what on each of sixteen sixteenths, in three densities [SCORE, DESIGN]. The
-conductor counts in beats, the host's when the host is counting; a key does not
-start anything, it lets something be heard, so whoever comes in is already in
-the right place of the bar. The third and fourth sixteenths of each beat come
-0.030 and 0.024 of a beat early, as in the grooves [ART]. The blows it asks for
-go through the same hands as those of a keyboard, and land on the exact sample
-whatever the host's block size (tested).
+**When the group plays by itself** (`roda.rs`), the conductor counts in beats, the
+host's when the host is counting; a key does not start anything, it lets something
+be heard, so whoever comes in is already in the right place of the bar. The blows
+he asks for go through the same hands as those of a keyboard, and land on the
+exact sample whatever the host's block size (tested).
+
+A rhythm is a page (`roda/score.rs`): who plays what, in three densities, a bar or
+two long, written in letters on a grid of 48 to the beat, which holds sixteenths,
+sixths, thirty-seconds and flams [SCORE, DESIGN]. What interrupts it is another
+(`roda/turns.rs`): seven little turns, seven of two beats, eight of a bar, five
+breaks, three calls, three ways in and three ways out.
+
+The first pages came from books, and books leave out what everybody knows. So the
+turns come from listening: seven recordings of the street, the stage and a studio
+([RESEARCH.md](RESEARCH.md)), taken apart by a program that looks for onsets in
+eight bands and lays them on the beat [MEASURED]. The words are the street's; the
+sentences are our own, and none was copied down:
+
+| Heard | Became |
+|---|---|
+| Before any surdo, a timbau on every & with something running into it: two quick ones, sixths, a ruff of five | The way in |
+| A bar of sixths that high and low drums hand each other, the last together, half a beat of nothing, and the one | A fill of a bar |
+| One repique asks for a bar and two blows of the surdos answer; asks again; asks and nobody answers; everybody | The calls |
+| Surdos on the one, an accent right behind them, a roll into the second beat, surdos on 3-3-2, and again | A break |
+| The surdos a sixteenth ahead of every beat, for a bar and a half | A break |
+| Nobody low at the end of a phrase, and two blows to say they are back | A break |
+| Slap and open by turns with a pair of thirty-seconds in them; threes across the four; two slaps and six opens in the time of a beat; flams 45 to 55 ms wide | Turns for the timbau |
+| Sixteenths together, and out | The ways out |
+| One repique in front that never says the same thing twice: three sixteenths, one of them doubled | The soloists |
+
+Three more things books do not say:
+
+- **The beat leans.** The last three sixteenths come early, by 0.010, 0.032 and
+  0.024 of a beat: between the 0.011, 0.039, 0.022 of the studio recording, the
+  0.007, 0.029, 0.024 of the show and the 0.012, 0.036, 0.005 of the rehearsal
+  [MEASURED].
+- **It walks slower.** Samba-Reggae likes 92 beats a minute now and not 112: the
+  show goes at 91 when it is not running, at 124, and the rehearsal at 94
+  [MEASURED].
+- **No bar is the one before it.** Take two bars, add up what one has and the other
+  does not, onset by onset and band by band, over what there is in them. A loop,
+  played by people who do not land together, gives 0.27 to 0.33. The recordings
+  give 0.31 to 0.53. Version 0.2.0 was the loop; now Full gives 0.41 to 0.43 and
+  Auto 0.46 to 0.54 [MEASURED].
+
+The last one is not chance. Weak strokes come and go and the soloists talk by an
+arithmetic that hangs on the place in the song, so that the same bar is the same
+every time it is played (tested), and with Loose at zero there is nothing but the
+page (tested).
 
 ## 10. The place, the glue, the ceiling
 
 Four shapes [DESIGN]. What reaches the microphones comes in three stretches:
 
 1. **Ten reflections** that can be told apart, each from its own side, blurred by
-   the plaster it came off, the later five duller than the first.
+   the plaster it came off, the later five duller than the first. Each is read in
+   two spots less than a millisecond apart that trade places, one hopping on while
+   the other is heard.
 2. **A swell.** A real tail does not start with a blow; it arrives after it. The
    sound goes through four diffusers and is then read all along one line per side,
    rising and falling over 14 to 85 ms.
@@ -227,18 +306,43 @@ How far the tail is from the best there is, which is noise that only fades.
 
 | | Studio | Street | Square | Court | Noise |
 |---|---|---|---|---|---|
-| T60 at 90 Hz, 600 Hz, 4.5 kHz | 0.43, 0.42, 0.36 s | 1.05, 1.11, 0.83 s | 1.47, 1.82, 1.22 s | 2.34, 2.10, 1.50 s | the same |
-| Colour of the tail, before (0.1.0) | 8.0 dB | 8.1 dB | 8.0 dB | 9.5 dB | |
-| Colour of the tail, now | 6.6 dB | 5.9 dB | 6.0 dB | 5.9 dB | 5.2 to 5.5 dB |
-| Its peaks, before | +1.1 dB | +2.5 dB | +2.6 dB | +3.4 dB | |
-| Its peaks, now | +0.6 dB | +0.8 dB | +1.1 dB | +1.6 dB | -1.1 to +0.3 dB |
-| Density of echoes, 120 to 300 ms | 0.97 | 1.01 | 0.88 | 0.99 | 1 |
-| Left and right alike | 0.27 | 0.15 | 0.11 | 0.09 | 0.10 to 0.21 |
+| T60 at 90 Hz, 600 Hz, 4.5 kHz | 0.50, 0.44, 0.37 s | 0.96, 0.90, 0.67 s | 1.23, 1.17, 0.84 s | 1.68, 1.49, 1.15 s | the same |
+| Colour of the tail, 0.1.0 | 8.0 dB | 8.1 dB | 8.0 dB | 9.5 dB | |
+| Colour of the tail, now | 6.4 dB | 6.1 dB | 5.7 dB | 6.0 dB | 5.3 to 5.5 dB |
+| Its peaks, 0.1.0 | +1.1 dB | +2.5 dB | +2.6 dB | +3.4 dB | |
+| Its peaks, now | +0.7 dB | +0.5 dB | +0.8 dB | +1.5 dB | -1.1 to 0.0 dB |
+| Density of echoes, 120 to 300 ms | 0.98 | 0.99 | 1.00 | 1.00 | 1 |
+| Left and right alike | 0.27 | 0.17 | 0.13 | 0.11 | 0.12 to 0.21 |
 
 Colour is how uneven the fine spectrum of the tail is around its own outline; its
 peaks, how far the highest half per cent stands above what noise would do. They
 are what makes a small reverberator sound like a pipe. The studio keeps more of
 both because it is a small room, and small rooms do.
+
+**A reverberation is not an echo.** An echo is a reflection late and strong enough
+to be told apart, and there is a measure for it: how fast the centre of gravity of
+what has arrived so far runs away [ART, Dietsch and Kraak]. Read as it is read for
+speech, the nearest thing to a drum it was made for: at 0.9 one listener in ten
+hears one, at 1.0 half of them. The square, with a few far walls of its own, had
+1.42 to 1.47 at any setting of Room, which is everybody. Its walls went into the
+swell. Over the whole range of Room [MEASURED]:
+
+| | Studio | Street | Square | Court |
+|---|---|---|---|---|
+| 0.2.0 | 0.70 to 0.82 | 0.84 to 1.09 | 1.42 to 1.47 | 0.86 to 0.94 |
+| Now | 0.71 to 0.83 | 0.86 to 1.09 | 0.74 to 0.87 | 0.77 to 0.94 |
+
+The street's figure is made by a wall 17 ms away, which the ear adds to the blow
+and does not hear as another one [ART]. The square and the court are also shorter
+than they were, and nineteen presets have less of the place in them: a blow by
+everybody in one of the rhythms is 25 to 37 dB down after a fifth of a second,
+where it was 17 to 34.
+
+**What stands still is heard.** A reflection that always arrives after the same
+time combs every blow in the same place, and after a hundred blows the ear knows
+the comb. What repeats from blow to blow, drum included, third octave by third
+octave: studio 0.51 dB before the spots traded places and 0.18 after, street 0.54
+and 0.13, square 0.24 and 0.09, court 0.49 and 0.13 [MEASURED].
 
 A compressor on the whole (RMS over 4 ms, ears closed below 90 Hz), and a ceiling
 that is a straight line up to −3 dBFS. On the factory presets, about one sample
@@ -251,59 +355,71 @@ nobody pays twice for it.
 
 ## 11. Against recordings
 
-First 120 ms of single strokes; level of each band against the whole, dB: median
-of 5 to 14 recorded strokes (the fundos: a single one) and of 48 of the
-engine's. Printed by `tools/closed_loop.py`. [MEASURED]
+First 100 ms of single strokes; level of each band against the whole, dB: median
+of the recorded strokes and of 48 of the engine's; the mean error is over the
+bands within 36 dB of the whole. Printed by `tools/closed_loop.py`. [MEASURED]
 
 | Stroke | | 60 | 120 | 250 | 500 | 1000 | 1800 | 3000 | 5000 | 8000 | 11000 | mean error |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Repique Open | recorded | -59 | -39 | -19 | -3 | -6 | -10 | -11 | -15 | -29 | -36 | |
-| | model | -42 | -32 | -15 | -4 | -6 | -6 | -13 | -17 | -31 | -37 | 2.5 dB |
-| Caixa Open | recorded | -48 | -39 | -22 | -4 | -6 | -8 | -11 | -12 | -15 | -21 | |
-| | model | -32 | -21 | -11 | -3 | -7 | -10 | -12 | -13 | -17 | -23 | 4.1 dB |
-| Timbau Open | recorded | -21 | -23 | -6 | -2 | -11 | -17 | -22 | -24 | -33 | -35 | |
-| | model | -15 | -17 | -4 | -4 | -10 | -18 | -21 | -26 | -33 | -38 | 2.4 dB |
-| Timbau Slap | recorded | -23 | -23 | -15 | -2 | -7 | -12 | -18 | -23 | -32 | -35 | |
-| | model | -27 | -24 | -9 | -3 | -8 | -9 | -19 | -23 | -29 | -32 | 2.4 dB |
-| Timbau Bass | recorded | -5 | -7 | -12 | -8 | -7 | -13 | -19 | -20 | -26 | -30 | |
-| | model | -5 | -7 | -8 | -6 | -14 | -20 | -15 | -20 | -28 | -32 | 2.7 dB |
-| Fundo II Open | recorded | -2 | -7 | -9 | -15 | -16 | -24 | -31 | -40 | -49 | -57 | |
-| | model | -2 | -7 | -11 | -14 | -21 | -26 | -29 | -42 | -47 | -53 | 2.0 dB |
-| Fundo I Open | recorded | -3 | -6 | -8 | -17 | -16 | -21 | -29 | -36 | -46 | -53 | |
-| | model | -2 | -7 | -10 | -17 | -23 | -19 | -33 | -40 | -46 | -55 | 2.6 dB |
-| Dobra Open | recorded | -22 | -2 | -6 | -9 | -17 | -27 | -27 | -34 | -42 | -54 | |
-| | model | -13 | -2 | -12 | -8 | -17 | -26 | -31 | -36 | -40 | -54 | 2.8 dB |
-| Virado Open | recorded | -39 | -3 | -7 | -7 | -14 | -25 | -27 | -30 | -38 | -46 | |
-| | model | -21 | -4 | -3 | -10 | -18 | -29 | -26 | -37 | -43 | -50 | 5.4 dB |
+| Repique Open | recorded | -37 | -25 | -8 | -4 | -5 | -11 | -15 | -23 | -25 | -33 | |
+| | model | -41 | -30 | -10 | -4 | -5 | -8 | -16 | -24 | -27 | -33 | 1.7 dB |
+| Caixa Open | recorded | -48 | -39 | -22 | -4 | -7 | -8 | -11 | -12 | -15 | -21 | |
+| | model | -32 | -21 | -11 | -3 | -7 | -10 | -12 | -13 | -17 | -23 | 2.5 dB |
+| Timbau Open | recorded | -20 | -20 | -1 | -7 | -17 | -25 | -30 | -35 | -41 | -48 | |
+| | model | -20 | -19 | -2 | -6 | -13 | -22 | -28 | -34 | -39 | -47 | 1.7 dB |
+| Timbau Slap | recorded | -16 | -16 | -5 | -9 | -4 | -14 | -19 | -24 | -29 | -38 | |
+| | model | -22 | -18 | -3 | -7 | -6 | -13 | -20 | -26 | -27 | -34 | 2.2 dB |
+| Timbau Bass | recorded | -3 | -9 | -6 | -13 | -16 | -24 | -24 | -26 | -34 | -38 | |
+| | model | -2 | -9 | -8 | -17 | -19 | -21 | -18 | -24 | -29 | -36 | 2.7 dB |
+| Fundo II Open | recorded | -3 | -6 | -8 | -17 | -24 | -34 | -35 | -43 | -49 | -54 | |
+| | model | -2 | -6 | -8 | -17 | -25 | -32 | -34 | -44 | -50 | -57 | 0.7 dB |
+| Fundo I Open | recorded | -3 | -6 | -8 | -17 | -24 | -34 | -35 | -43 | -49 | -54 | |
+| | model | -3 | -6 | -8 | -18 | -26 | -32 | -37 | -43 | -49 | -57 | 1.0 dB |
+| Dobra Open | recorded | -38 | -2 | -5 | -14 | -19 | -28 | -31 | -34 | -40 | -45 | |
+| | model | -16 | -2 | -7 | -13 | -21 | -26 | -31 | -37 | -35 | -46 | 1.2 dB |
+| Virado Open | recorded | -38 | -2 | -5 | -14 | -19 | -28 | -31 | -34 | -40 | -45 | |
+| | model | -20 | -3 | -4 | -15 | -19 | -29 | -30 | -37 | -43 | -46 | 1.3 dB |
 
-The recorded strokes are a 12" repique and a caixa from BRID, a djembe standing
-in for the timbau (same hands, different skin), a surdo from a SoundFont and a
-tom, the last two resampled to the size of our drums. **None of them is a drum
-from Bahia in a street in Bahia**: there is no open recording of one drum at a
-time. That is the largest thing we do not know.
+The recorded strokes are 218 lone blows, with nothing before them and nothing after
+for a tenth of a second at least, found in the seven recordings: nine fundos (a
+lesson; the break of a show), seven dobras (the same lesson), 53 repiques (lesson,
+show, march), 102 open strokes, 46 slaps and one bass of a row of timbaus on a
+stage. The right drums in the right hands, through the wrong microphone: most of it
+is telephones, which hear the stick of a surdo and not its floor. So below 250 Hz
+the surdos still follow a SoundFont and a tom, resampled to size, and the caixa,
+which is never alone, the one from BRID.
+
+Against the same strokes, version 0.2.0 was 5.8 dB off for the open timbau, 4.9 for
+the slap, 4.1 for the repique and about 3 for the surdos, whose mallets clicked by
+7 to 15 dB too much around 2 kHz. That timbau had been learned from a djembe, and
+those mallets from a tom.
 
 Whole ensembles, long-term level per octave, dB against the whole [MEASURED]:
 
 | | 63 | 125 | 250 | 500 | 1k | 2k | 4k | 8k | 16k | Crest |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Recorded samba ensemble (BRID 0014) | -2 | -8 | -11 | -9 | -13 | -17 | -20 | -26 | -36 | 17 dB |
-| Ladeira, factory preset | -3 | -7 | -11 | -8 | -11 | -14 | -20 | -27 | -41 | 20 dB |
+| Six recordings, lowest | -29 | -14 | -11 | -11 | -13 | -18 | -23 | -29 | -40 | 9 dB |
+| Six recordings, highest | -4 | -4 | -4 | -6 | -7 | -11 | -11 | -15 | -24 | 21 dB |
+| Samba-Reggae, playing by itself | -6 | -4 | -8 | -10 | -11 | -16 | -22 | -28 | -42 | 18 dB |
+| Marcha-Afro 2/4, playing by itself | -8 | -4 | -6 | -9 | -11 | -16 | -20 | -26 | -41 | 18 dB |
+| Pixote, playing by itself | -9 | -4 | -7 | -9 | -10 | -15 | -22 | -29 | -44 | 19 dB |
 
 ## 12. What it costs
 
-Percentage of one core, 48 kHz, blocks of 64 samples, the best of nine runs of
-the same music, on a 2.8 GHz server. Before is the engine as it stood when the
-sound was finished; now is the same sound, see below [MEASURED]:
+Percentage of one core, 48 kHz, blocks of 64 samples, the best of seven runs of
+the same music, both versions on the same server on the same day [MEASURED]:
 
-| Preset | Instruments | Before | Now | Worst block, of its time |
+| Preset | Instruments | 0.2.0 | Now | Worst block, of its time |
 |---|---|---|---|---|
-| Um de Cada | 14 | 0.74 | 0.66 | 4% → 2% |
-| Ladeira | 41 | 6.9 | 4.8 | 32% → 18% |
-| Arrastão | 108 | 14.9 | 9.2 | 66% → 39% |
-| Candeal | 39 | 5.8 | 3.8 | 25% → 13% |
-| Samba-Reggae, playing by itself | 28 | 7.9 | 5.4 | 24% → 13% |
-| Marcha-Afro 2/4, playing by itself | 42 | 11.0 | 7.6 | 31% → 19% |
-| Ijexá, playing by itself | 24 | 4.6 | 2.9 | 17% → 9% |
+| Um de Cada | 14 | 0.45 | 0.47 | 2% → 2% |
+| Ladeira | 41 | 3.4 | 2.9 | 12% → 12% |
+| Arrastão | 108 | 6.8 | 5.4 | 28% → 25% |
+| Candeal | 39 | 2.7 | 2.2 | 9% → 8% |
+| Samba-Reggae, playing by itself | 28 | 4.2 | 3.5 | 11% → 10% |
+| Marcha-Afro 2/4, playing by itself | 42 | 5.7 | 5.0 | 14% → 14% |
+| Ijexá, playing by itself | 24 | 2.2 | 2.0 | 6% → 6% |
+
+The groups play more notes than they did. The same notes cost them a sixth less.
 
 And on the machines that build the releases, the first three playing
 `grooves/Ladeira.mid`; in brackets, the worst block [MEASURED]:
@@ -320,9 +436,9 @@ All three are virtual, with noisy neighbours: on another visit the Windows one
 took 4.1% for Ladeira instead of 2.6. Read the columns as the least a machine
 like that will do. Version 0.1.0 took 9% on the Mac for Ladeira, in blocks of 256.
 
-Memory: 2.3 MB for the whole engine (4.3 before). Solving every drum when the
+Memory: 1.8 MB for each engine (2.0 in 0.2.0). Solving every drum when the
 plug-in is first loaded: 70 ms on two cores (150 before). A frame of the
-interface: about half a millisecond.
+interface: 0.15 ms and 24 thousand triangles (0.38 and 46 thousand in 0.2.0).
 
 Where the time goes: one drum left to ring costs 0.9 to 1.4 µs for every 667 µs of
 sound (a caixa 3, for its wires; a bell or a block a third of one), and five to
@@ -354,6 +470,14 @@ All together, taking the finished engine from the one we started with
 | Everybody but the caixas, four pieces | −41 to −54 dB | 0.01 to 0.10 dB on average |
 | Everybody, five pieces, 50 Hz to 12.7 kHz | not a fair question: no two rattles are alike | 0.32 dB rms; two performances of the old engine, 0.69 dB |
 
+Then, for 0.3.0, on the sound of 0.3.0:
+
+| Step | What is left after taking one from the other |
+|---|---|
+| The voices nobody is touching step over one, two or four samples at a time: each of four trains minds its own, and an exact recurrence of order two carries it | −124 to −127 dB |
+| The memory of the place cut to what its shapes can reach | bit for bit |
+| The wires' push on the head added where it is needed instead of passed through a list | bit for bit |
+
 ## 14. Tried and dropped
 
 - **One short pulse for the crack of cloth and skin.** Right spectrum, wrong
@@ -368,5 +492,13 @@ All together, taking the finished engine from the one we started with
   keyboard it feels like a bad cable.
 - **Fewer voices for the players at the back.** Saved a fortieth, and the treble
   of a full section became a little more peaked.
+- **Walls of its own for the square.** Late reflections one could count. They were
+  the echo.
+- **Learning a timbau from a djembe.** Same hands, other drum.
+- **Writing down whole phrases of the recordings.** They have authors. What a drum
+  says between two bars of the clave is a language; what somebody said with it on
+  a given night is theirs.
+- **Taking voices back sooner, at −100 dBFS.** A twenty-fifth, and one more thing to
+  explain.
 - **A matrix that stands still.** The first place had one. Cheaper by nothing worth
   having, and its tail was a chord.
